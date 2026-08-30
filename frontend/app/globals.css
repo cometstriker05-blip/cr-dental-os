@@ -1,0 +1,191 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+/* ---------------------------------------------------------------------------
+   Design tokens as RGB channels so Tailwind can apply <alpha-value> opacity
+   (e.g. bg-primary/10). Dark mode simply re-points the same tokens, so every
+   page that uses semantic colors (bg-surface, text-ink, border-line, ...)
+   themes automatically with zero per-page changes.
+--------------------------------------------------------------------------- */
+:root {
+  --color-ink: 18 24 27;
+  --color-paper: 247 248 250;
+  --color-primary: 214 42 34;
+  --color-primaryDark: 176 28 22;
+  --color-clinical: 30 111 92;
+  --color-accent: 201 123 74;
+  --color-muted: 138 148 166;
+  --color-line: 231 233 239;
+  --color-success: 26 174 111;
+  --color-warning: 227 160 8;
+  --color-danger: 225 64 74;
+  --color-surface: 255 255 255;
+  --color-brandDark: 11 15 20;
+}
+
+.dark {
+  --color-ink: 236 239 244;
+  --color-paper: 9 11 15;
+  --color-primary: 244 98 90;
+  --color-primaryDark: 214 60 52;
+  --color-clinical: 56 190 160;
+  --color-accent: 230 156 108;
+  --color-muted: 140 152 170;
+  --color-line: 40 47 58;
+  --color-success: 52 210 143;
+  --color-warning: 245 186 52;
+  --color-danger: 244 100 110;
+  --color-surface: 20 24 31;
+  --color-brandDark: 7 9 13;
+}
+
+/* ---- Premium dark ambience: charcoal base with soft red/steel glow ---- */
+.dark body {
+  background:
+    radial-gradient(1100px 560px at 12% -12%, rgba(244, 98, 90, 0.10), transparent 60%),
+    radial-gradient(900px 500px at 100% -5%, rgba(90, 104, 140, 0.10), transparent 55%),
+    rgb(var(--color-paper));
+  background-attachment: fixed;
+}
+/* Glassy elevation for cards/panels in dark (no per-page edits needed) */
+.dark .shadow-card {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.05), 0 10px 30px -14px rgba(0, 0, 0, 0.7);
+}
+.dark .shadow-panel {
+  box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.06), 0 24px 60px -18px rgba(0, 0, 0, 0.8);
+}
+/* Frosted glass utility for bars/overlays */
+.glass {
+  background-color: rgb(var(--color-surface) / 0.72);
+  backdrop-filter: saturate(140%) blur(12px);
+  -webkit-backdrop-filter: saturate(140%) blur(12px);
+}
+/* Red glow for primary call-to-action buttons in dark */
+.dark .btn-glow {
+  box-shadow: 0 8px 24px -8px rgba(244, 98, 90, 0.55);
+}
+
+html, body {
+  background-color: rgb(var(--color-paper));
+  color: rgb(var(--color-ink));
+}
+
+html {
+  color-scheme: light;
+}
+html.dark {
+  color-scheme: dark;
+}
+
+@layer base {
+  h1, h2, h3 {
+    font-family: 'Newsreader', ui-serif, Georgia, serif;
+  }
+  * {
+    transition-property: background-color, border-color;
+    transition-duration: 150ms;
+  }
+  /* Accessible, consistent keyboard focus across every interactive element.
+     Uses :focus-visible so mouse clicks don't show a ring but Tab does. */
+  a:focus-visible,
+  button:focus-visible,
+  input:focus-visible,
+  select:focus-visible,
+  textarea:focus-visible,
+  [tabindex]:focus-visible {
+    outline: 2px solid rgb(var(--color-primary));
+    outline-offset: 2px;
+    border-radius: 4px;
+  }
+}
+
+/* Screen-reader-only text that becomes visible when focused (skip link). */
+.sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  white-space: nowrap;
+  border: 0;
+}
+.focusable:focus {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 200;
+  width: auto;
+  height: auto;
+  margin: 0;
+  clip: auto;
+  white-space: normal;
+  padding: 0.5rem 1rem;
+  border-radius: 0.5rem;
+  background: rgb(var(--color-primary));
+  color: #fff;
+  font-size: 0.875rem;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.25);
+}
+
+/* Respect users who prefer reduced motion — kill non-essential animation. */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.001ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.001ms !important;
+    scroll-behavior: auto !important;
+  }
+  .skeleton {
+    animation: none !important;
+  }
+}
+
+@keyframes slideIn {
+  from { transform: translateX(100%); }
+  to { transform: translateX(0); }
+}
+.animate-in {
+  animation: slideIn 0.2s ease-out;
+}
+
+@keyframes fadeIn {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.animate-fade {
+  animation: fadeIn 0.15s ease-out;
+}
+
+@keyframes popIn {
+  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  to { opacity: 1; transform: translateY(0) scale(1); }
+}
+.animate-pop {
+  animation: popIn 0.16s cubic-bezier(0.16, 1, 0.3, 1);
+}
+
+@keyframes shimmer {
+  0% { background-position: -400px 0; }
+  100% { background-position: 400px 0; }
+}
+.skeleton {
+  background: linear-gradient(
+    90deg,
+    rgb(var(--color-line) / 0.4) 0px,
+    rgb(var(--color-line) / 0.7) 200px,
+    rgb(var(--color-line) / 0.4) 400px
+  );
+  background-size: 800px 100%;
+  animation: shimmer 1.4s infinite linear;
+}
+
+/* Thin, themed scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: rgb(var(--color-muted) / 0.35) transparent;
+}

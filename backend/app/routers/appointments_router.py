@@ -1,0 +1,194 @@
+from datetime import datetime, timedelta
+from typing import Optional, List
+
+from fastapi import APIRouter, Depends, HTTPException, Query
+from sqlalchemy.orm import Session
+from sqlalchemy import and_
+
+from app.database import get_db
+from app import models, schemas
+from app.auth import get_current_user, require_roles
+
+router = APIRouter(prefix="/api/appointments", tags=["appointments"])
+
+
+def _check_conflict(db: Session, doctor_id: str, chair_id: Optional[str],
+                     start_time: datetime, end_time: datetime,
+                     exclude_id: Optional[str] = None):
+    """Prevent double-booking a doctor or chair for overlapping time ranges."""
+    q = db.query(models.Appointment).filter(
+        models.Appointment.status.notin_(
+            [models.AppointmentStatus.CANCELLED, models.AppointmentStatus.NO_SHOW]
+        ),
+        models.Appointment.start_time < end_time,
+        models.Appointment.end_time > start_time,
+    )
+    if exclude_id:
+        q = q.filter(models.Appointment.id != exclude_id)
+
+    doctor_conflict = q.filter(models.Appointment.doctor_id == doctor_id).first()
+    if doctor_conflict:
+        raise HTTPException(status_code=409, detail="Doctor already has an appointment in this time slot")
+
+    if chair_id:
+        chair_conflict = q.filter(models.Appointment.chair_id == chair_id).first()
+        if chair_conflict:
+            raise HTTPException(status_code=409, detail="Chair already booked in this time slot")
+
+
+@router.post("", response_model=schemas.AppointmentOut)
+def create_appointment(
+    payload: schemas.AppointmentCreate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(
+        require_roles(models.UserRole.ADMIN, models.UserRole.RECEPTIONIST, models.UserRole.DOCTOR)
+    ),
+):
+    if payload.end_time <= payload.start_time:
+        raise HTTPException(status_code=400, detail="end_time must be after start_time")
+
+    patient = db.query(models.Patient).filter(models.Patient.id == payload.patient_id).first()
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+
+    doctor = db.query(models.User).filter(
+        models.User.id == payload.doctor_id, models.User.role == models.UserRole.DOCTOR
+    ).first()
+    if not doctor:
+        raise HTTPException(status_code=404, detail="Doctor not found")
+
+    _check_conflict(db, payload.doctor_id, payload.chair_id, payload.start_time, payload.end_time)
+
+    appt = models.Appointment(**payload.model_dump())
+    db.add(appt)
+    db.commit()
+    db.refresh(appt)
+    _schedule_reminder_calls(db, appt)
+    return appt
+
+
+def _schedule_reminder_calls(db: Session, appt: "models.Appointment") -> None:
+    """Queue the default 24h-before and same-day reminder calls, per the AI
+    Voice Receptionist requirement. Skipped if the run_at would already be
+    in the past (e.g. an appointment booked 2 hours from now)."""
+    now = datetime.utcnow()
+    candidates = [
+        (models.VoiceCallPurpose.REMINDER_24H, appt.start_time - timedelta(hours=24)),
+        (models.VoiceCallPurpose.REMINDER_SAME_DAY, appt.start_time.replace(hour=8, minute=0, second=0, microsecond=0)),
+    ]
+    for purpose, run_at in candidates:
+        if run_at > now:
+            db.add(models.CallSchedule(
+                patient_id=appt.patient_id,
+                appointment_id=appt.id,
+                purpose=purpose,
+                run_at=run_at,
+                status=models.CallScheduleStatus.PENDING,
+            ))
+    db.commit()
+
+
+def _cancel_pending_schedules(db: Session, appointment_id: str) -> None:
+    db.query(models.CallSchedule).filter(
+        models.CallSchedule.appointment_id == appointment_id,
+        models.CallSchedule.status == models.CallScheduleStatus.PENDING,
+    ).update({"status": models.CallScheduleStatus.CANCELLED})
+    db.commit()
+
+
+@router.get("", response_model=List[schemas.AppointmentOut])
+def list_appointments(
+    date_from: Optional[datetime] = None,
+    date_to: Optional[datetime] = None,
+    doctor_id: Optional[str] = None,
+    patient_id: Optional[str] = None,
+    status_filter: Optional[models.AppointmentStatus] = Query(None, alias="status"),
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    q = db.query(models.Appointment)
+    if date_from:
+        q = q.filter(models.Appointment.start_time >= date_from)
+    if date_to:
+        q = q.filter(models.Appointment.start_time <= date_to)
+    if doctor_id:
+        q = q.filter(models.Appointment.doctor_id == doctor_id)
+    if patient_id:
+        q = q.filter(models.Appointment.patient_id == patient_id)
+    if status_filter:
+        q = q.filter(models.Appointment.status == status_filter)
+    return q.order_by(models.Appointment.start_time.asc()).all()
+
+
+@router.patch("/{appointment_id}", response_model=schemas.AppointmentOut)
+def update_appointment(
+    appointment_id: str,
+    payload: schemas.AppointmentUpdate,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(
+        require_roles(models.UserRole.ADMIN, models.UserRole.RECEPTIONIST, models.UserRole.DOCTOR)
+    ),
+):
+    appt = db.query(models.Appointment).filter(models.Appointment.id == appointment_id).first()
+    if not appt:
+        raise HTTPException(status_code=404, detail="Appointment not found")
+
+    data = payload.model_dump(exclude_unset=True)
+
+    new_start = data.get("start_time", appt.start_time)
+    new_end = data.get("end_time", appt.end_time)
+    new_doctor = data.get("doctor_id", appt.doctor_id)
+    new_chair = data.get("chair_id", appt.chair_id)
+
+    if "start_time" in data or "end_time" in data or "doctor_id" in data or "chair_id" in data:
+        if new_end <= new_start:
+            raise HTTPException(status_code=400, detail="end_time must be after start_time")
+        _check_conflict(db, new_doctor, new_chair, new_start, new_end, exclude_id=appointment_id)
+
+    if data.get("status") == models.AppointmentStatus.CONFIRMED:
+        appt.confirmed_at = datetime.utcnow()
+    if data.get("status") == models.AppointmentStatus.CHECKED_IN:
+        appt.checked_in_at = datetime.utcnow()
+
+    time_changed = "start_time" in data
+    new_status = data.get("status")
+
+    for field, value in data.items():
+        setattr(appt, field, value)
+
+    db.commit()
+    db.refresh(appt)
+
+    if time_changed:
+        _cancel_pending_schedules(db, appt.id)
+        _schedule_reminder_calls(db, appt)
+    if new_status == models.AppointmentStatus.COMPLETED:
+        db.add(models.CallSchedule(
+            patient_id=appt.patient_id,
+            appointment_id=appt.id,
+            purpose=models.VoiceCallPurpose.POST_PROCEDURE_FOLLOWUP,
+            run_at=datetime.utcnow() + timedelta(days=1),
+            status=models.CallScheduleStatus.PENDING,
+        ))
+        db.commit()
+    if new_status == models.AppointmentStatus.CANCELLED:
+        _cancel_pending_schedules(db, appt.id)
+
+    return appt
+
+
+@router.delete("/{appointment_id}")
+def cancel_appointment(
+    appointment_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(
+        require_roles(models.UserRole.ADMIN, models.UserRole.RECEPTIONIST, models.UserRole.DOCTOR)
+    ),
+):
+    appt = db.query(models.Appointment).filter(models.Appointment.id == appointment_id).first()
+    if not appt:
+        raise HTTPException(status_code=404, detail="Appointment not found")
+    appt.status = models.AppointmentStatus.CANCELLED
+    db.commit()
+    _cancel_pending_schedules(db, appointment_id)
+    return {"ok": True}

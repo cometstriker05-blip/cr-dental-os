@@ -1,0 +1,428 @@
+"use client";
+
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+
+const PROVIDER_LABELS: Record<string, string> = {
+  smtp: "Email (SMTP)",
+  twilio_sms: "SMS (Twilio)",
+  twilio_whatsapp: "WhatsApp (Twilio)",
+  razorpay: "Payments (Razorpay)",
+  anthropic: "Handwriting & Scanning (Anthropic)",
+  gemini: "Handwriting & Scanning (Google Gemini — free tier)",
+  voice_ai: "AI Voice Receptionist (Vapi)",
+};
+
+const LANGUAGE_OPTIONS = [
+  { code: "en", label: "English" },
+  { code: "hi", label: "Hindi" },
+  { code: "ta", label: "Tamil" },
+  { code: "te", label: "Telugu" },
+  { code: "kn", label: "Kannada" },
+  { code: "ml", label: "Malayalam" },
+];
+
+const FIELD_LABELS: Record<string, string> = {
+  host: "SMTP Host",
+  port: "Port",
+  user: "Username",
+  password: "Password / App Password",
+  from_address: "From address",
+  account_sid: "Account SID",
+  auth_token: "Auth Token",
+  from_number: "From number (e.g. +1415XXXXXXX)",
+  key_id: "Key ID",
+  key_secret: "Key Secret",
+  api_key: "API Key",
+};
+
+const SECRET_FIELDS = new Set(["password", "auth_token", "key_secret", "api_key"]);
+
+// Providers that validate via a read-only API check rather than sending a
+// real message/call to a recipient (no test_recipient input needed).
+const NO_RECIPIENT_PROVIDERS = new Set(["anthropic", "voice_ai"]);
+
+function ProviderCard({
+  provider,
+  fields,
+  configured,
+  onSaved,
+}: {
+  provider: string;
+  fields: string[];
+  configured: any | undefined;
+  onSaved: () => void;
+}) {
+  const [expanded, setExpanded] = useState(false);
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+  const [testRecipient, setTestRecipient] = useState("");
+  const [testResult, setTestResult] = useState<{ success: boolean; message: string } | null>(null);
+  const [testing, setTesting] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function handleSave(e: React.FormEvent) {
+    e.preventDefault();
+    setError(null);
+    setSaving(true);
+    try {
+      await api.saveIntegration(provider, form);
+      setExpanded(false);
+      setForm({});
+      onSaved();
+    } catch (err: any) {
+      setError(err.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  async function handleToggle() {
+    await api.toggleIntegration(provider);
+    onSaved();
+  }
+
+  async function handleDelete() {
+    await api.deleteIntegration(provider);
+    onSaved();
+  }
+
+  async function handleTest() {
+    setTesting(true);
+    setTestResult(null);
+    try {
+      const result = await api.testIntegration(provider, testRecipient);
+      setTestResult(result);
+    } catch (err: any) {
+      setTestResult({ success: false, message: err.message });
+    } finally {
+      setTesting(false);
+    }
+  }
+
+  return (
+    <div className="border border-line rounded-lg bg-surface p-5">
+      <div className="flex items-center justify-between">
+        <div>
+          <h3 className="text-base font-medium text-ink">{PROVIDER_LABELS[provider] || provider}</h3>
+          {configured ? (
+            <p className="text-xs text-muted mt-1">
+              {configured.is_active ? (
+                <span className="text-clinical">● Active</span>
+              ) : (
+                <span className="text-muted">○ Disabled</span>
+              )}
+              {" · configured "}
+              {new Date(configured.updated_at).toLocaleDateString()}
+            </p>
+          ) : (
+            <p className="text-xs text-muted mt-1">Not configured</p>
+          )}
+        </div>
+        <div className="flex gap-2">
+          {configured && (
+            <>
+              <button onClick={handleToggle} className="text-xs text-muted hover:text-ink px-2 py-1">
+                {configured.is_active ? "Disable" : "Enable"}
+              </button>
+              <button onClick={handleDelete} className="text-xs text-red-600 hover:underline px-2 py-1">
+                Remove
+              </button>
+            </>
+          )}
+          <button
+            onClick={() => setExpanded((s) => !s)}
+            className="text-xs bg-primary text-white px-3 py-1.5 rounded-md hover:bg-primaryDark"
+          >
+            {configured ? "Update" : "Set up"}
+          </button>
+        </div>
+      </div>
+
+      {expanded && (
+        <form onSubmit={handleSave} className="mt-4 pt-4 border-t border-line space-y-3">
+          {fields.map((field) => (
+            <div key={field}>
+              <label className="block text-xs text-ink/70 mb-1">{FIELD_LABELS[field] || field}</label>
+              <input
+                required
+                type={SECRET_FIELDS.has(field) ? "password" : "text"}
+                value={form[field] || ""}
+                onChange={(e) => setForm({ ...form, [field]: e.target.value })}
+                className="w-full border border-line rounded-md px-3 py-2 text-sm"
+              />
+            </div>
+          ))}
+          {error && <p className="text-sm text-red-600">{error}</p>}
+          <button
+            type="submit"
+            disabled={saving}
+            className="bg-clinical text-white text-sm px-4 py-2 rounded-md hover:bg-clinical/90 disabled:opacity-60"
+          >
+            {saving ? "Saving..." : "Save credentials"}
+          </button>
+        </form>
+      )}
+
+      {configured && (
+        <div className="mt-4 pt-4 border-t border-line">
+          <p className="text-xs text-ink/70 mb-2">
+            {NO_RECIPIENT_PROVIDERS.has(provider) ? "Confirm the API key works:" : "Send a real test message to confirm this works:"}
+          </p>
+          <div className="flex gap-2">
+            {!NO_RECIPIENT_PROVIDERS.has(provider) && (
+              <input
+                placeholder={provider === "smtp" ? "test@email.com" : "+91XXXXXXXXXX"}
+                value={testRecipient}
+                onChange={(e) => setTestRecipient(e.target.value)}
+                className="flex-1 border border-line rounded-md px-3 py-2 text-xs"
+              />
+            )}
+            <button
+              onClick={handleTest}
+              disabled={testing || (!NO_RECIPIENT_PROVIDERS.has(provider) && !testRecipient)}
+              className="text-xs bg-primary text-white px-3 py-2 rounded-md hover:bg-primaryDark disabled:opacity-60"
+            >
+              {testing ? "Testing..." : NO_RECIPIENT_PROVIDERS.has(provider) ? "Test connection" : "Send test"}
+            </button>
+          </div>
+          {testResult && (
+            <p className={`text-xs mt-2 ${testResult.success ? "text-clinical" : "text-red-600"}`}>
+              {testResult.success ? "✓ " : "✗ "}
+              {testResult.message}
+            </p>
+          )}
+        </div>
+      )}
+    </div>
+  );
+}
+
+function VoicePersonaPanel() {
+  const [personas, setPersonas] = useState<{ assistants: any[]; phone_numbers: any[] }>({ assistants: [], phone_numbers: [] });
+  const [settingsForm, setSettingsForm] = useState<Record<string, any>>({ default_language: "en", supported_languages: ["en"] });
+  const [customLanguage, setCustomLanguage] = useState("");
+  const [saving, setSaving] = useState(false);
+  const [saved, setSaved] = useState(false);
+  const [error, setError] = useState<string | null>(null);
+
+  async function loadAll() {
+    try {
+      const [personaList, existing] = await Promise.all([
+        api.listVoicePersonas(),
+        api.getVoicePersonaSettings(),
+      ]);
+      setPersonas(personaList);
+      if (existing) {
+        setSettingsForm({
+          default_language: existing.default_language || "en",
+          supported_languages: existing.supported_languages || ["en"],
+          voice_persona_id: existing.voice_persona_id || "",
+          phone_number_id: existing.phone_number_id || "",
+          greeting_script: existing.greeting_script || "",
+          review_link: existing.review_link || "",
+        });
+      }
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  function toggleLanguage(code: string) {
+    const current: string[] = settingsForm.supported_languages || [];
+    const next = current.includes(code) ? current.filter((c) => c !== code) : [...current, code];
+    setSettingsForm({ ...settingsForm, supported_languages: next });
+  }
+
+  function addCustomLanguage() {
+    if (!customLanguage.trim()) return;
+    const current: string[] = settingsForm.supported_languages || [];
+    setSettingsForm({ ...settingsForm, supported_languages: [...current, customLanguage.trim()] });
+    setCustomLanguage("");
+  }
+
+  async function handleSave() {
+    setSaving(true);
+    setSaved(false);
+    setError(null);
+    try {
+      await api.saveVoicePersonaSettings(settingsForm);
+      setSaved(true);
+    } catch (e: any) {
+      setError(e.message);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <div className="border border-line rounded-lg bg-surface p-5 mt-4">
+      <h3 className="text-base font-medium text-ink mb-1">Voice AI Persona &amp; Languages</h3>
+      <p className="text-xs text-muted mb-4">
+        Choose which languages patients can be called in and which assistant/voice to use.
+      </p>
+
+      {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+
+      <div className="space-y-4">
+        <div>
+          <label className="block text-xs text-ink/70 mb-1">Assistant / voice persona</label>
+          <select
+            value={settingsForm.voice_persona_id || ""}
+            onChange={(e) => setSettingsForm({ ...settingsForm, voice_persona_id: e.target.value })}
+            className="w-full border border-line rounded-md px-3 py-2 text-sm"
+          >
+            <option value="">Select an assistant...</option>
+            {personas.assistants.map((a: any) => (
+              <option key={a.id} value={a.id}>{a.name || a.id}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs text-ink/70 mb-1">Phone number to call from</label>
+          <select
+            value={settingsForm.phone_number_id || ""}
+            onChange={(e) => setSettingsForm({ ...settingsForm, phone_number_id: e.target.value })}
+            className="w-full border border-line rounded-md px-3 py-2 text-sm"
+          >
+            <option value="">Select a phone number...</option>
+            {personas.phone_numbers.map((p: any) => (
+              <option key={p.id} value={p.id}>{p.number || p.name || p.id}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs text-ink/70 mb-1">Default language</label>
+          <select
+            value={settingsForm.default_language || "en"}
+            onChange={(e) => setSettingsForm({ ...settingsForm, default_language: e.target.value })}
+            className="w-full border border-line rounded-md px-3 py-2 text-sm"
+          >
+            {LANGUAGE_OPTIONS.map((l) => (
+              <option key={l.code} value={l.code}>{l.label}</option>
+            ))}
+          </select>
+        </div>
+
+        <div>
+          <label className="block text-xs text-ink/70 mb-1">Supported languages</label>
+          <div className="flex flex-wrap gap-3 mb-2">
+            {LANGUAGE_OPTIONS.map((l) => (
+              <label key={l.code} className="flex items-center gap-1.5 text-xs text-ink">
+                <input
+                  type="checkbox"
+                  checked={(settingsForm.supported_languages || []).includes(l.code)}
+                  onChange={() => toggleLanguage(l.code)}
+                />
+                {l.label}
+              </label>
+            ))}
+          </div>
+          <div className="flex gap-2">
+            <input
+              placeholder="Custom language label"
+              value={customLanguage}
+              onChange={(e) => setCustomLanguage(e.target.value)}
+              className="flex-1 border border-line rounded-md px-3 py-2 text-xs"
+            />
+            <button onClick={addCustomLanguage} className="text-xs bg-primary text-white px-3 py-2 rounded-md hover:bg-primaryDark">
+              Add
+            </button>
+          </div>
+          {(settingsForm.supported_languages || []).length > 0 && (
+            <p className="text-xs text-muted mt-2">
+              Enabled: {(settingsForm.supported_languages || []).join(", ")}
+            </p>
+          )}
+        </div>
+
+        <div>
+          <label className="block text-xs text-ink/70 mb-1">Greeting script override (optional)</label>
+          <textarea
+            value={settingsForm.greeting_script || ""}
+            onChange={(e) => setSettingsForm({ ...settingsForm, greeting_script: e.target.value })}
+            rows={3}
+            className="w-full border border-line rounded-md px-3 py-2 text-sm"
+          />
+        </div>
+
+        <div>
+          <label className="block text-xs text-ink/70 mb-1">Google review link (for feedback calls)</label>
+          <input
+            value={settingsForm.review_link || ""}
+            onChange={(e) => setSettingsForm({ ...settingsForm, review_link: e.target.value })}
+            placeholder="https://g.page/r/..."
+            className="w-full border border-line rounded-md px-3 py-2 text-sm"
+          />
+        </div>
+
+        <button
+          onClick={handleSave}
+          disabled={saving}
+          className="bg-clinical text-white text-sm px-4 py-2 rounded-md hover:bg-clinical/90 disabled:opacity-60"
+        >
+          {saving ? "Saving..." : "Save persona settings"}
+        </button>
+        {saved && <span className="text-xs text-clinical ml-3">Saved</span>}
+      </div>
+    </div>
+  );
+}
+
+export default function SettingsPage() {
+  const [catalog, setCatalog] = useState<Record<string, string[]>>({});
+  const [configured, setConfigured] = useState<any[]>([]);
+  const [error, setError] = useState<string | null>(null);
+
+  async function loadAll() {
+    try {
+      const [cat, list] = await Promise.all([api.integrationCatalog(), api.listIntegrations()]);
+      setCatalog(cat);
+      setConfigured(list);
+    } catch (e: any) {
+      setError(e.message);
+    }
+  }
+
+  useEffect(() => {
+    loadAll();
+  }, []);
+
+  return (
+    <div>
+      <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight mb-1">Settings</h2>
+      <p className="text-sm text-muted mb-8">
+        Connect email, SMS, WhatsApp, and payment providers — no redeploy needed, changes take
+        effect immediately.
+      </p>
+
+      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      {error?.includes("permission") && (
+        <p className="text-sm text-accent mb-4">Only admin accounts can manage integrations.</p>
+      )}
+
+      <div className="space-y-4">
+        {Object.entries(catalog).map(([provider, fields]) => {
+          const providerConfig = configured.find((c) => c.provider === provider);
+          return (
+            <div key={provider}>
+              <ProviderCard
+                provider={provider}
+                fields={fields}
+                configured={providerConfig}
+                onSaved={loadAll}
+              />
+              {provider === "voice_ai" && providerConfig?.is_active && <VoicePersonaPanel />}
+            </div>
+          );
+        })}
+      </div>
+    </div>
+  );
+}

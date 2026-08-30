@@ -1,0 +1,35 @@
+# ---- secrets (never commit) ----
+.env
+.env.*
+!.env.example
+!.env.local.example
+*.pem
+*.key
+
+# ---- dependencies / build output ----
+node_modules/
+.next/
+out/
+build/
+dist/
+*.tsbuildinfo
+
+# ---- python ----
+__pycache__/
+*.py[cod]
+venv/
+.venv/
+*.egg-info/
+
+# ---- tooling / platform ----
+.vercel
+.DS_Store
+Thumbs.db
+*.log
+npm-debug.log*
+
+# ---- large model data (regenerated/downloaded) ----
+eng.traineddata
+
+# ---- local agent config (can capture secrets in recorded commands) ----
+.claude/settings.local.json
