@@ -163,6 +163,7 @@ class AppointmentUpdate(BaseModel):
     status: Optional[AppointmentStatus] = None
     reason: Optional[str] = None
     notes: Optional[str] = None
+    cancellation_reason: Optional[str] = None
 
 
 class AppointmentOut(BaseModel):
@@ -177,6 +178,17 @@ class AppointmentOut(BaseModel):
     reason: Optional[str] = None
     notes: Optional[str] = None
     cancellation_reason: Optional[str] = None
+
+
+class AppointmentDetailOut(AppointmentOut):
+    """Appointment plus the names the calendar shows, so the UI doesn't need
+    every patient and doctor loaded just to label a slot."""
+    patient_name: Optional[str] = None
+    patient_phone: Optional[str] = None
+    no_show_risk_score: Optional[float] = None
+    doctor_name: Optional[str] = None
+    confirmed_at: Optional[UtcDatetime] = None
+    checked_in_at: Optional[UtcDatetime] = None
 
 
 # ---------- Dental Chart ----------

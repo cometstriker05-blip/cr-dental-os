@@ -176,25 +176,21 @@ export function printPrescription(note: any, patient: any, doctorName?: string) 
   `);
 }
 
-export function printDaySheet(
-  day: Date,
-  appts: any[],
-  patientById: (id: string) => any,
-  doctorById: (id: string) => any
-) {
-  const sorted = [...appts].sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
+/** `appts` come from the appointments API, which includes patient/doctor names. */
+export function printDaySheet(day: Date, appts: any[]) {
+  const sorted = [...appts]
+    .filter((a) => a.status !== "cancelled")
+    .sort((a, b) => new Date(a.start_time).getTime() - new Date(b.start_time).getTime());
   const rows = sorted.length
     ? sorted
         .map((a) => {
-          const p = patientById(a.patient_id);
-          const d = doctorById(a.doctor_id);
           const t = new Date(a.start_time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
           return `<tr>
             <td>${esc(t)}</td>
-            <td>${esc(p?.full_name || "—")}</td>
-            <td>${esc(p?.phone || "")}</td>
+            <td>${esc(a.patient_name || "—")}</td>
+            <td>${esc(a.patient_phone || "")}</td>
             <td>${esc(a.reason || "—")}</td>
-            <td>Dr. ${esc(d?.name?.split(" ").pop() || "—")}</td>
+            <td>${esc(a.doctor_name || "—")}</td>
             <td style="text-transform:capitalize">${esc((a.status || "").replace(/_/g, " "))}</td>
           </tr>`;
         })

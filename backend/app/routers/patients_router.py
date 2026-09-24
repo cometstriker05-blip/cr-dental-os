@@ -84,9 +84,41 @@ def delete_patient(
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_roles(models.UserRole.ADMIN)),
 ):
+    """
+    Only for records created by mistake (duplicates, typos). A patient with any
+    clinical or billing history can't be deleted — those records must be kept,
+    and deleting would also fail on the foreign keys pointing at the patient.
+    """
     patient = db.query(models.Patient).filter(models.Patient.id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
+
+    history = {
+        "appointments": models.Appointment,
+        "clinical notes": models.ClinicalNote,
+        "invoices": models.Invoice,
+        "treatment plans": models.TreatmentPlan,
+        "chart entries": models.DentalChartEntry,
+        "documents": models.PatientDocument,
+        "lab cases": models.LabCase,
+    }
+    found = [label for label, model in history.items()
+             if db.query(model).filter(model.patient_id == patient_id).first()]
+    if found:
+        raise HTTPException(
+            status_code=409,
+            detail=f"{patient.full_name} has {', '.join(found)} on file, so this record can't be deleted. "
+                   "Medical and billing history must be kept.",
+        )
+
+    # Housekeeping rows that only exist to reach the patient.
+    for model in (models.WaitlistEntry, models.CallSchedule, models.VoiceCallLog,
+                  models.RecallCampaignTarget, models.MessageLog, models.ConsentDocument):
+        db.query(model).filter(model.patient_id == patient_id).delete(synchronize_session=False)
+    db.query(models.Referral).filter(models.Referral.referring_patient_id == patient_id).update(
+        {"referring_patient_id": None}, synchronize_session=False)
+    db.query(models.Referral).filter(models.Referral.converted_patient_id == patient_id).update(
+        {"converted_patient_id": None}, synchronize_session=False)
     db.delete(patient)
     db.commit()
     return {"ok": True}

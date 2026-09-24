@@ -29,15 +29,23 @@ def _check_conflict(db: Session, doctor_id: str, chair_id: Optional[str],
 
     doctor_conflict = q.filter(models.Appointment.doctor_id == doctor_id).first()
     if doctor_conflict:
-        raise HTTPException(status_code=409, detail="Doctor already has an appointment in this time slot")
+        raise HTTPException(status_code=409, detail=_conflict_message(db, doctor_conflict, "The doctor"))
 
     if chair_id:
         chair_conflict = q.filter(models.Appointment.chair_id == chair_id).first()
         if chair_conflict:
-            raise HTTPException(status_code=409, detail="Chair already booked in this time slot")
+            raise HTTPException(status_code=409, detail=_conflict_message(db, chair_conflict, "That chair"))
 
 
-@router.post("", response_model=schemas.AppointmentOut)
+def _conflict_message(db: Session, clash: models.Appointment, who: str) -> str:
+    patient = db.query(models.Patient).filter(models.Patient.id == clash.patient_id).first()
+    def hhmm(t):
+        return t.strftime("%I:%M %p").lstrip("0").lower()
+    span = f"{hhmm(clash.start_time)}–{hhmm(clash.end_time)}"
+    return f"{who} is already booked {span}" + (f" with {patient.full_name}" if patient else "") + ". Pick another time."
+
+
+@router.post("", response_model=schemas.AppointmentDetailOut)
 def create_appointment(
     payload: schemas.AppointmentCreate,
     db: Session = Depends(get_db),
@@ -46,7 +54,7 @@ def create_appointment(
     ),
 ):
     if payload.end_time <= payload.start_time:
-        raise HTTPException(status_code=400, detail="end_time must be after start_time")
+        raise HTTPException(status_code=400, detail="The appointment must end after it starts")
 
     patient = db.query(models.Patient).filter(models.Patient.id == payload.patient_id).first()
     if not patient:
@@ -65,7 +73,7 @@ def create_appointment(
     db.commit()
     db.refresh(appt)
     _schedule_reminder_calls(db, appt)
-    return appt
+    return _with_names(db, [appt])[0]
 
 
 def _schedule_reminder_calls(db: Session, appt: "models.Appointment") -> None:
@@ -97,7 +105,29 @@ def _cancel_pending_schedules(db: Session, appointment_id: str) -> None:
     db.commit()
 
 
-@router.get("", response_model=List[schemas.AppointmentOut])
+def _with_names(db: Session, appts: List[models.Appointment]) -> List[schemas.AppointmentDetailOut]:
+    patients = {
+        p.id: p for p in db.query(models.Patient).filter(models.Patient.id.in_({a.patient_id for a in appts}))
+    } if appts else {}
+    doctors = {
+        u.id: u.name for u in db.query(models.User).filter(models.User.id.in_({a.doctor_id for a in appts}))
+    } if appts else {}
+    out = []
+    for a in appts:
+        p = patients.get(a.patient_id)
+        out.append(schemas.AppointmentDetailOut(
+            **schemas.AppointmentOut.model_validate(a).model_dump(),
+            patient_name=p.full_name if p else None,
+            patient_phone=p.phone if p else None,
+            no_show_risk_score=p.no_show_risk_score if p else None,
+            doctor_name=doctors.get(a.doctor_id),
+            confirmed_at=a.confirmed_at,
+            checked_in_at=a.checked_in_at,
+        ))
+    return out
+
+
+@router.get("", response_model=List[schemas.AppointmentDetailOut])
 def list_appointments(
     date_from: Optional[datetime] = None,
     date_to: Optional[datetime] = None,
@@ -111,17 +141,29 @@ def list_appointments(
     if date_from:
         q = q.filter(models.Appointment.start_time >= date_from)
     if date_to:
-        q = q.filter(models.Appointment.start_time <= date_to)
+        q = q.filter(models.Appointment.start_time < date_to)
     if doctor_id:
         q = q.filter(models.Appointment.doctor_id == doctor_id)
     if patient_id:
         q = q.filter(models.Appointment.patient_id == patient_id)
     if status_filter:
         q = q.filter(models.Appointment.status == status_filter)
-    return q.order_by(models.Appointment.start_time.asc()).all()
+    return _with_names(db, q.order_by(models.Appointment.start_time.asc()).all())
 
 
-@router.patch("/{appointment_id}", response_model=schemas.AppointmentOut)
+@router.get("/{appointment_id}", response_model=schemas.AppointmentDetailOut)
+def get_appointment(
+    appointment_id: str,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(get_current_user),
+):
+    appt = db.query(models.Appointment).filter(models.Appointment.id == appointment_id).first()
+    if not appt:
+        raise HTTPException(status_code=404, detail="Appointment not found")
+    return _with_names(db, [appt])[0]
+
+
+@router.patch("/{appointment_id}", response_model=schemas.AppointmentDetailOut)
 def update_appointment(
     appointment_id: str,
     payload: schemas.AppointmentUpdate,
@@ -143,7 +185,7 @@ def update_appointment(
 
     if "start_time" in data or "end_time" in data or "doctor_id" in data or "chair_id" in data:
         if new_end <= new_start:
-            raise HTTPException(status_code=400, detail="end_time must be after start_time")
+            raise HTTPException(status_code=400, detail="The appointment must end after it starts")
         _check_conflict(db, new_doctor, new_chair, new_start, new_end, exclude_id=appointment_id)
 
     if data.get("status") == models.AppointmentStatus.CONFIRMED:
@@ -172,10 +214,10 @@ def update_appointment(
             status=models.CallScheduleStatus.PENDING,
         ))
         db.commit()
-    if new_status == models.AppointmentStatus.CANCELLED:
+    if new_status in (models.AppointmentStatus.CANCELLED, models.AppointmentStatus.NO_SHOW):
         _cancel_pending_schedules(db, appt.id)
 
-    return appt
+    return _with_names(db, [appt])[0]
 
 
 @router.delete("/{appointment_id}")

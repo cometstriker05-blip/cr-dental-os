@@ -175,6 +175,7 @@ export const api = {
     const qs = params ? `?${new URLSearchParams(params).toString()}` : "";
     return request<any[]>(`/appointments${qs}`);
   },
+  getAppointment: (id: string) => request<any>(`/appointments/${id}`),
   createAppointment: (data: any) =>
     request<any>("/appointments", { method: "POST", body: JSON.stringify(data) }),
   updateAppointment: (id: string, data: any) =>
