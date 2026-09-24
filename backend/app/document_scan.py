@@ -17,6 +17,7 @@ import requests
 from sqlalchemy.orm import Session
 
 from app import models
+from app.clock import clinic_now
 from app.crypto import decrypt_config
 from app.notifications import NotificationError
 
@@ -268,7 +269,7 @@ def extract_patient_from_image(db: Session, image_bytes: bytes, media_type: str)
 
 def extract_from_scribble(db: Session, image_bytes: bytes, media_type: str) -> dict:
     """Reads a stylus-written diary note into patient + appointment fields."""
-    now = datetime.now()
+    now = clinic_now()
     # Plain replace, not .format() — the prompt embeds a literal JSON schema full of braces.
     prompt = (
         SCRIBBLE_PROMPT

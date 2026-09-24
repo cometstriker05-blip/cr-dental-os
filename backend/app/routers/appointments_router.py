@@ -8,6 +8,7 @@ from sqlalchemy import and_
 from app.database import get_db
 from app import models, schemas
 from app.auth import get_current_user, require_roles
+from app.clock import clinic_now
 
 router = APIRouter(prefix="/api/appointments", tags=["appointments"])
 
@@ -71,7 +72,7 @@ def _schedule_reminder_calls(db: Session, appt: "models.Appointment") -> None:
     """Queue the default 24h-before and same-day reminder calls, per the AI
     Voice Receptionist requirement. Skipped if the run_at would already be
     in the past (e.g. an appointment booked 2 hours from now)."""
-    now = datetime.utcnow()
+    now = clinic_now()
     candidates = [
         (models.VoiceCallPurpose.REMINDER_24H, appt.start_time - timedelta(hours=24)),
         (models.VoiceCallPurpose.REMINDER_SAME_DAY, appt.start_time.replace(hour=8, minute=0, second=0, microsecond=0)),
@@ -167,7 +168,7 @@ def update_appointment(
             patient_id=appt.patient_id,
             appointment_id=appt.id,
             purpose=models.VoiceCallPurpose.POST_PROCEDURE_FOLLOWUP,
-            run_at=datetime.utcnow() + timedelta(days=1),
+            run_at=clinic_now() + timedelta(days=1),
             status=models.CallScheduleStatus.PENDING,
         ))
         db.commit()

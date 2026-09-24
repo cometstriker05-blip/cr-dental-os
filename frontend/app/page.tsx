@@ -7,6 +7,7 @@ import StatCard from "@/components/StatCard";
 import StatusBadge from "@/components/StatusBadge";
 import { StatCardSkeleton, RowsSkeleton, Skeleton } from "@/components/Skeleton";
 import { FEATURE_CATEGORIES, featuresByCategory, type Tone } from "@/lib/features";
+import { dayLabel, firstName, formatINR, formatTime } from "@/lib/format";
 
 const CalIcon = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>;
 const CheckIcon = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>;
@@ -53,10 +54,10 @@ function RevenueChart({ trend }: { trend: TrendPoint[] }) {
         </div>
       </div>
       <div className="flex items-baseline gap-4 mb-4 text-xs text-muted">
-        <span>Total <span className="text-ink font-semibold">₹{total.toLocaleString()}</span></span>
-        <span>Daily avg <span className="text-ink font-semibold">₹{Math.round(avg).toLocaleString()}</span></span>
+        <span>Total <span className="text-ink font-semibold">{formatINR(total)}</span></span>
+        <span>Daily avg <span className="text-ink font-semibold">{formatINR(avg)}</span></span>
       </div>
-      <div className="flex items-end gap-2 h-28" role="img" aria-label={`Revenue ${mode} chart, total ₹${total}`}>
+      <div className="flex items-end gap-2 h-28" role="img" aria-label={`Revenue ${mode} chart, total ${formatINR(total)}`}>
         {data.map((t) => {
           const h = Math.max((t.revenue / max) * 100, 3);
           const label = new Date(t.date).toLocaleDateString(undefined, { weekday: "short" });
@@ -66,10 +67,10 @@ function RevenueChart({ trend }: { trend: TrendPoint[] }) {
                 <div
                   className={`w-full rounded-t-md transition-all relative ${mode === "cumulative" ? "bg-clinical/70 group-hover:bg-clinical" : "bg-primary/70 group-hover:bg-primary"}`}
                   style={{ height: `${h}%` }}
-                  title={`${label}: ₹${t.revenue.toLocaleString()}`}
+                  title={`${label}: ${formatINR(t.revenue)}`}
                 >
                   <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] text-ink opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity">
-                    ₹{t.revenue.toLocaleString()}
+                    {formatINR(t.revenue)}
                   </span>
                 </div>
               </div>
@@ -113,12 +114,55 @@ function QuickLaunch() {
   );
 }
 
+function UpcomingList({ appointments }: { appointments: any[] }) {
+  if (appointments.length === 0) {
+    return (
+      <div className="px-5 py-10 text-center">
+        <p className="text-sm text-muted">Nothing else on the books right now.</p>
+        <Link href="/appointments?new=1" className="text-xs text-primary hover:underline mt-1 inline-block">Book an appointment →</Link>
+      </div>
+    );
+  }
+  let lastDay = "";
+  return (
+    <div>
+      {appointments.map((a) => {
+        const day = dayLabel(a.start_time);
+        const showDay = day !== lastDay;
+        lastDay = day;
+        return (
+          <div key={a.id}>
+            {showDay && (
+              <p className="px-5 pt-3 pb-1 text-[11px] uppercase tracking-wider text-muted font-medium">{day}</p>
+            )}
+            <Link
+              href={`/patients/${a.patient_id}`}
+              className="px-5 py-2.5 flex items-center gap-4 text-sm hover:bg-paper transition-colors"
+            >
+              <span className="w-16 shrink-0 text-ink font-medium tabular-nums">{formatTime(a.start_time)}</span>
+              <div className="flex-1 min-w-0">
+                <p className="text-ink font-medium truncate">{a.patient_name || "Patient"}</p>
+                <p className="text-muted text-xs truncate">
+                  {[a.reason, a.doctor_name].filter(Boolean).join(" · ") || "Appointment"}
+                </p>
+              </div>
+              <StatusBadge status={a.status} />
+            </Link>
+          </div>
+        );
+      })}
+    </div>
+  );
+}
+
 export default function DashboardPage() {
   const [summary, setSummary] = useState<any>(null);
+  const [me, setMe] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
 
   useEffect(() => {
     api.dashboardSummary().then(setSummary).catch((e) => setError(e.message));
+    api.me().then(setMe).catch(() => {});
   }, []);
 
   const greeting = (() => {
@@ -127,11 +171,14 @@ export default function DashboardPage() {
     if (h < 17) return "Good afternoon";
     return "Good evening";
   })();
+  const who = me ? (me.role === "doctor" ? `Dr. ${firstName(me.name)}` : firstName(me.name)) : "";
 
   return (
     <div>
       <h2 className="text-4xl md:text-5xl font-serif font-semibold text-ink tracking-tight mb-2 leading-[1.05]">CR Dental Care<br /><span className="text-primary">Command Center</span></h2>
-      <p className="text-sm text-muted mb-8">{greeting}, Doctor — live snapshot across both Chennai clinics.</p>
+      <p className="text-sm text-muted mb-8">
+        {greeting}{who ? `, ${who}` : ""} — {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
+      </p>
 
       {error && (
         <p className="text-sm text-danger mb-4 bg-danger/10 border border-danger/20 px-3 py-2 rounded-lg" role="alert">{error}</p>
@@ -156,52 +203,47 @@ export default function DashboardPage() {
       ) : summary ? (
         <>
           <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            <StatCard label="Today's Appointments" value={String(summary.todays_appointments)} icon={CalIcon} tone="primary" href="/appointments" />
-            <StatCard label="Checked In" value={String(summary.checked_in_today)} icon={CheckIcon} tone="success" href="/appointments" />
-            <StatCard label="Revenue Today" value={`₹${summary.revenue_today.toLocaleString()}`} icon={CashIcon} tone="clinical" href="/billing" />
+            <StatCard
+              label="Today's Appointments"
+              value={String(summary.todays_appointments)}
+              sub={`${summary.checked_in_today} checked in`}
+              icon={CalIcon}
+              tone="primary"
+              href="/appointments"
+            />
+            <StatCard
+              label="Collected Today"
+              value={formatINR(summary.revenue_today)}
+              sub={`${formatINR(summary.revenue_this_month)} this month`}
+              icon={CashIcon}
+              tone="clinical"
+              href="/billing"
+            />
             <StatCard
               label="Outstanding"
-              value={`₹${summary.outstanding_total.toLocaleString()}`}
-              sub={`${summary.patients_total} patients on file`}
+              value={formatINR(summary.outstanding_total)}
+              sub={`${summary.outstanding_count} unpaid invoice${summary.outstanding_count === 1 ? "" : "s"}`}
               icon={DebtIcon}
               tone="warning"
-              href="/billing"
+              href="/billing?filter=outstanding"
+            />
+            <StatCard
+              label="Patients"
+              value={summary.patients_total.toLocaleString("en-IN")}
+              sub={`+${summary.new_patients_this_month} new this month`}
+              icon={CheckIcon}
+              tone="success"
+              href="/patients"
             />
           </div>
 
-          {summary.revenue_trend?.length > 0 && (
-            <div className="mb-8">
-              <RevenueChart trend={summary.revenue_trend} />
-            </div>
-          )}
-
-          <div className="mb-8">
-            <QuickLaunch />
-          </div>
-
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
+          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
             <div className="md:col-span-2 border border-line rounded-xl bg-surface shadow-card">
               <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-                <h3 className="text-base font-medium text-ink">Upcoming appointments</h3>
-                <Link href="/appointments" className="text-xs text-primary hover:underline">View all →</Link>
+                <h3 className="text-base font-medium text-ink">Coming up</h3>
+                <Link href="/appointments" className="text-xs text-primary hover:underline">Open calendar →</Link>
               </div>
-              <div className="divide-y divide-line">
-                {summary.upcoming_appointments.length === 0 && (
-                  <div className="px-5 py-10 text-center">
-                    <p className="text-sm text-muted">No upcoming appointments.</p>
-                    <Link href="/appointments" className="text-xs text-primary hover:underline mt-1 inline-block">Book one →</Link>
-                  </div>
-                )}
-                {summary.upcoming_appointments.map((a: any) => (
-                  <Link key={a.id} href="/appointments" className="px-5 py-3 flex items-center justify-between text-sm hover:bg-paper transition-colors">
-                    <div>
-                      <p className="text-ink">{a.reason || "Appointment"}</p>
-                      <p className="text-muted text-xs">{new Date(a.start_time).toLocaleString()}</p>
-                    </div>
-                    <StatusBadge status={a.status} />
-                  </Link>
-                ))}
-              </div>
+              <UpcomingList appointments={summary.upcoming_appointments} />
             </div>
 
             <div className="flex flex-col gap-6">
@@ -222,15 +264,23 @@ export default function DashboardPage() {
               <div className="border border-line rounded-xl bg-surface shadow-card p-5">
                 <h3 className="text-base font-medium text-ink mb-3">Quick actions</h3>
                 <div className="flex flex-col gap-2">
-                  <Link href="/patients" className="text-sm text-primary hover:underline">+ New patient</Link>
-                  <Link href="/appointments" className="text-sm text-primary hover:underline">+ Book appointment</Link>
-                  <Link href="/billing" className="text-sm text-primary hover:underline">+ Create invoice</Link>
+                  <Link href="/patients?new=1" className="text-sm text-primary hover:underline">+ New patient</Link>
+                  <Link href="/appointments?new=1" className="text-sm text-primary hover:underline">+ Book appointment</Link>
+                  <Link href="/billing?new=1" className="text-sm text-primary hover:underline">+ Create invoice</Link>
                   <Link href="/stocks" className="text-sm text-primary hover:underline">+ Order stock</Link>
-                  <Link href="/staff" className="text-sm text-primary hover:underline">+ Add staff</Link>
+                  {me?.role === "admin" && <Link href="/staff" className="text-sm text-primary hover:underline">+ Add staff</Link>}
                 </div>
               </div>
             </div>
           </div>
+
+          {summary.revenue_trend?.length > 0 && (
+            <div className="mb-8">
+              <RevenueChart trend={summary.revenue_trend} />
+            </div>
+          )}
+
+          <QuickLaunch />
         </>
       ) : null}
     </div>

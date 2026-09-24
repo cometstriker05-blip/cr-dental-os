@@ -17,6 +17,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.auth import get_current_user, require_roles
+from app.clock import clinic_now
 from app.notifications import send_sms, send_whatsapp, send_email, NotificationError
 
 router = APIRouter(prefix="/api/reminders", tags=["reminders"])
@@ -110,7 +111,7 @@ def recall_due(
 ):
     """Patients whose most recent appointment was more than `months` ago and who
     have no upcoming appointment — i.e. due for a recall / check-up."""
-    now = datetime.utcnow()
+    now = clinic_now()
     cutoff = now - timedelta(days=30 * months)
 
     last_visit = (

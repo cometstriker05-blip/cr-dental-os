@@ -9,12 +9,13 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.auth import get_current_user, require_roles
+from app.clock import clinic_now
 
 router = APIRouter(prefix="/api/billing", tags=["billing"])
 
 
 def _generate_invoice_number(db: Session) -> str:
-    today = datetime.utcnow().strftime("%Y%m%d")
+    today = clinic_now().strftime("%Y%m%d")
     suffix = "".join(random.choices(string.digits, k=4))
     candidate = f"INV-{today}-{suffix}"
     while db.query(models.Invoice).filter(models.Invoice.invoice_number == candidate).first():

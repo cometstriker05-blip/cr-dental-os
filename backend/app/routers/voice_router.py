@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas, voice_ai
 from app.auth import get_current_user, require_roles
+from app.clock import clinic_now
 from app.notifications import send_sms, send_whatsapp, NotificationError
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -233,7 +234,7 @@ def trigger_campaign(
     if not campaign:
         raise HTTPException(status_code=404, detail="Campaign not found")
 
-    run_at = payload.run_at or datetime.utcnow()
+    run_at = payload.run_at or clinic_now()
     queued = 0
     for target in campaign.targets:
         if target.contacted:
@@ -310,7 +311,7 @@ def _queue_payment_reminders(db: Session) -> int:
             patient_id=invoice.patient_id,
             appointment_id=invoice.appointment_id,
             purpose=models.VoiceCallPurpose.PAYMENT_REMINDER,
-            run_at=datetime.utcnow(),
+            run_at=clinic_now(),
             status=models.CallScheduleStatus.PENDING,
         ))
         queued += 1
@@ -334,7 +335,7 @@ def process_schedules(request: Request, db: Session = Depends(get_db)):
     due = (
         db.query(models.CallSchedule)
         .filter(models.CallSchedule.status == models.CallScheduleStatus.PENDING,
-                models.CallSchedule.run_at <= datetime.utcnow())
+                models.CallSchedule.run_at <= clinic_now())
         .order_by(models.CallSchedule.run_at.asc())
         .limit(CRON_BATCH_LIMIT)
         .all()
@@ -390,7 +391,7 @@ def process_schedules(request: Request, db: Session = Depends(get_db)):
                 _send_fallback_text(db, patient, schedule.purpose)
             else:
                 schedule.status = models.CallScheduleStatus.PENDING
-                schedule.run_at = datetime.utcnow() + timedelta(hours=1)
+                schedule.run_at = clinic_now() + timedelta(hours=1)
             failed += 1
 
         db.commit()

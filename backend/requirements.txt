@@ -19,3 +19,5 @@ anthropic==0.39.0
 #   Client.__init__() got an unexpected keyword argument 'proxies'
 httpx>=0.27,<0.28
 requests==2.32.3
+# IANA timezone data for zoneinfo (Windows and slim Linux images ship without it).
+tzdata>=2024.1

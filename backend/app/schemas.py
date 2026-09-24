@@ -1,6 +1,19 @@
-from datetime import datetime, date
-from typing import Optional, List, Dict
-from pydantic import BaseModel, EmailStr, ConfigDict, Field
+from datetime import datetime, date, timezone
+from typing import Annotated, Optional, List, Dict
+from pydantic import BaseModel, EmailStr, ConfigDict, Field, PlainSerializer
+
+# Audit timestamps are stored as naive UTC (see app/clock.py). Emitting them
+# with an explicit offset lets browsers show them in local time; without it,
+# "2026-09-24T09:30:00" is read as local and lands 5h30m off in Chennai.
+# Appointment start/end times are clinic wall-clock and stay plain datetime.
+UtcDatetime = Annotated[
+    datetime,
+    PlainSerializer(
+        lambda v: v.replace(tzinfo=timezone.utc).isoformat().replace("+00:00", "Z") if v.tzinfo is None else v.isoformat(),
+        return_type=str,
+        when_used="json",
+    ),
+]
 
 from app.models import (
     UserRole, AppointmentStatus, ToothCondition, InvoiceStatus,
@@ -28,7 +41,7 @@ class UserOut(BaseModel):
     specialization: Optional[str] = None
     is_active: bool
     must_change_password: bool = False
-    last_login_at: Optional[datetime] = None
+    last_login_at: Optional[UtcDatetime] = None
 
 
 class Token(BaseModel):
@@ -128,7 +141,7 @@ class PatientOut(BaseModel):
     family_group_id: Optional[str] = None
     language_preference: Optional[str] = None
     no_show_risk_score: Optional[float] = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 # ---------- Appointments ----------
@@ -185,7 +198,7 @@ class DentalChartEntryOut(BaseModel):
     condition: ToothCondition
     notes: Optional[str] = None
     treatment_plan: Optional[str] = None
-    recorded_at: datetime
+    recorded_at: UtcDatetime
 
 
 # ---------- Clinical Notes ----------
@@ -204,7 +217,7 @@ class ClinicalNoteOut(BaseModel):
     appointment_id: Optional[str] = None
     note: str
     prescription: Optional[str] = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 # ---------- Billing ----------
@@ -276,8 +289,8 @@ class TreatmentPlanOut(BaseModel):
     notes: Optional[str] = None
     status: TreatmentPlanStatus
     invoice_id: Optional[str] = None
-    created_at: datetime
-    updated_at: datetime
+    created_at: UtcDatetime
+    updated_at: UtcDatetime
     items: List[TreatmentPlanItemOut] = []
 
 
@@ -290,7 +303,7 @@ class PatientDocumentOut(BaseModel):
     mime_type: Optional[str] = None
     category: DocumentCategory
     size_bytes: Optional[int] = None
-    created_at: datetime
+    created_at: UtcDatetime
     url: Optional[str] = None  # short-lived signed URL, populated by the router
 
 
@@ -308,7 +321,7 @@ class PaymentOut(BaseModel):
     amount: float
     method: str
     reference: Optional[str] = None
-    paid_at: datetime
+    paid_at: UtcDatetime
 
 
 class InvoiceOut(BaseModel):
@@ -324,7 +337,7 @@ class InvoiceOut(BaseModel):
     amount_paid: float
     items: List[InvoiceItemOut] = []
     payments: List[PaymentOut] = []
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 # ---------- Dashboard ----------
@@ -338,13 +351,22 @@ class StatusCount(BaseModel):
     count: int
 
 
+class UpcomingAppointment(AppointmentOut):
+    patient_name: Optional[str] = None
+    patient_phone: Optional[str] = None
+    doctor_name: Optional[str] = None
+
+
 class DashboardSummary(BaseModel):
     todays_appointments: int
     checked_in_today: int
     revenue_today: float
     outstanding_total: float
+    outstanding_count: int = 0
     patients_total: int
-    upcoming_appointments: List[AppointmentOut]
+    new_patients_this_month: int = 0
+    revenue_this_month: float = 0.0
+    upcoming_appointments: List[UpcomingAppointment]
     revenue_trend: List[RevenueTrendPoint] = []
     appointment_status_breakdown: List[StatusCount] = []
 
@@ -380,7 +402,7 @@ class BranchOut(BaseModel):
     phone: Optional[str] = None
     is_active: bool
     is_headquarters: bool = False
-    created_at: Optional[datetime] = None
+    created_at: Optional[UtcDatetime] = None
 
 
 class BranchStats(BaseModel):
@@ -466,7 +488,7 @@ class StockMovementOut(BaseModel):
     movement_type: StockMovementType
     quantity: float
     notes: Optional[str] = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class PurchaseOrderItemCreate(BaseModel):
@@ -497,7 +519,7 @@ class PurchaseOrderOut(BaseModel):
     status: PurchaseOrderStatus
     notes: Optional[str] = None
     items: List[PurchaseOrderItemOut] = []
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class ReceiveStockRequest(BaseModel):
@@ -533,9 +555,9 @@ class LabCaseOut(BaseModel):
     external_lab_name: Optional[str] = None
     tooth_numbers: Optional[str] = None
     notes: Optional[str] = None
-    submitted_at: datetime
+    submitted_at: UtcDatetime
     expected_delivery: Optional[date] = None
-    delivered_at: Optional[datetime] = None
+    delivered_at: Optional[UtcDatetime] = None
 
 
 # ---------- Staff / HR ----------
@@ -573,7 +595,7 @@ class LeaveRequestOut(BaseModel):
     end_date: date
     reason: Optional[str] = None
     status: LeaveStatus
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class ShiftAssignmentCreate(BaseModel):
@@ -610,7 +632,7 @@ class WaitlistEntryOut(BaseModel):
     preferred_date: Optional[date] = None
     reason: Optional[str] = None
     status: WaitlistStatus
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 # ---------- CRM ----------
@@ -628,7 +650,7 @@ class RecallCampaignOut(BaseModel):
     description: Optional[str] = None
     target_criteria: Optional[str] = None
     status: RecallCampaignStatus
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class ReferralCreate(BaseModel):
@@ -644,7 +666,7 @@ class ReferralOut(BaseModel):
     referred_name: str
     referred_phone: Optional[str] = None
     converted: bool
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 # ---------- Communication ----------
@@ -666,7 +688,7 @@ class MessageLogOut(BaseModel):
     body: str
     status: MessageStatus
     error: Optional[str] = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 from app.models import IntegrationProvider
@@ -681,7 +703,7 @@ class IntegrationConfigOut(BaseModel):
     provider: IntegrationProvider
     is_active: bool
     configured_fields: List[str]  # field names only — never return secret values
-    updated_at: datetime
+    updated_at: UtcDatetime
 
 
 class IntegrationTestResult(BaseModel):
@@ -715,11 +737,11 @@ class VoiceCallLogOut(BaseModel):
     structured_result: Optional[dict] = None
     error: Optional[str] = None
     scheduled_for: Optional[datetime] = None
-    started_at: Optional[datetime] = None
-    ended_at: Optional[datetime] = None
+    started_at: Optional[UtcDatetime] = None
+    ended_at: Optional[UtcDatetime] = None
     duration_seconds: Optional[int] = None
     cost: Optional[float] = None
-    created_at: datetime
+    created_at: UtcDatetime
 
 
 class CallScheduleOut(BaseModel):
@@ -733,8 +755,8 @@ class CallScheduleOut(BaseModel):
     status: CallScheduleStatus
     attempts: int
     max_attempts: int
-    last_attempt_at: Optional[datetime] = None
-    created_at: datetime
+    last_attempt_at: Optional[UtcDatetime] = None
+    created_at: UtcDatetime
 
 
 class VoicePersonaSettingsUpdate(BaseModel):
@@ -756,7 +778,7 @@ class VoicePersonaSettingsOut(BaseModel):
     persona_name: Optional[str] = None
     greeting_script: Optional[str] = None
     review_link: Optional[str] = None
-    updated_at: Optional[datetime] = None
+    updated_at: Optional[UtcDatetime] = None
 
 
 class CampaignTriggerRequest(BaseModel):
