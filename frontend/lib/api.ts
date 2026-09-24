@@ -34,6 +34,53 @@ export async function fetchWithTimeout(input: string, init: RequestInit = {}, ms
   }
 }
 
+const FIELD_LABELS: Record<string, string> = {
+  full_name: "Name",
+  phone: "Phone",
+  email: "Email",
+  date_of_birth: "Date of birth",
+  unit_price: "Price",
+  start_time: "Start time",
+  end_time: "End time",
+  new_password: "New password",
+};
+
+/** Turns a FastAPI error body into one sentence a receptionist can act on. */
+export function describeError(detail: unknown, fallback: string): string {
+  if (typeof detail === "string") return detail;
+  if (Array.isArray(detail)) {
+    return detail
+      .map((d: any) => {
+        const field = Array.isArray(d?.loc) ? String(d.loc[d.loc.length - 1]) : "";
+        const label = FIELD_LABELS[field] || field.replace(/_/g, " ");
+        const msg = String(d?.msg || "is invalid").replace(/^Value error, /, "");
+        return label ? `${label.charAt(0).toUpperCase()}${label.slice(1)}: ${msg}` : msg;
+      })
+      .join(" · ");
+  }
+  return fallback;
+}
+
+function handleExpiredSession() {
+  if (typeof window === "undefined") return;
+  clearToken();
+  if (!window.location.pathname.startsWith("/login")) {
+    window.location.replace("/login?expired=1");
+  }
+}
+
+export async function throwForResponse(res: Response): Promise<never> {
+  let message = res.statusText || "Something went wrong";
+  try {
+    const body = await res.json();
+    message = describeError(body?.detail, message);
+  } catch {
+    /* non-JSON error body */
+  }
+  if (res.status === 500) message = "Something went wrong on the server. Please try again.";
+  throw new Error(message);
+}
+
 async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
@@ -45,16 +92,27 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   const res = await fetchWithTimeout(`${API_BASE}${path}`, { ...options, headers });
 
   if (!res.ok) {
-    let detail = res.statusText;
-    try {
-      const body = await res.json();
-      detail = body.detail ? JSON.stringify(body.detail) : detail;
-    } catch {
-      /* ignore */
-    }
-    throw new Error(detail);
+    // A 401 on an authenticated call means the session expired or was revoked
+    // (e.g. password changed elsewhere) — send them to sign in again rather
+    // than leaving "Could not validate credentials" errors all over the page.
+    if (res.status === 401 && token) handleExpiredSession();
+    await throwForResponse(res);
   }
   if (res.status === 204) return undefined as T;
+  return res.json();
+}
+
+async function upload<T>(path: string, formData: FormData): Promise<T> {
+  const token = getToken();
+  const res = await fetchWithTimeout(`${API_BASE}${path}`, {
+    method: "POST",
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+    body: formData,
+  });
+  if (!res.ok) {
+    if (res.status === 401 && token) handleExpiredSession();
+    await throwForResponse(res);
+  }
   return res.json();
 }
 
@@ -65,6 +123,23 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   me: () => request<any>("/auth/me"),
+  updateMe: (data: { name?: string; phone?: string; specialization?: string }) =>
+    request<any>("/auth/me", { method: "PATCH", body: JSON.stringify(data) }),
+  changePassword: (current_password: string, new_password: string) =>
+    request<{ access_token: string; user: any }>("/auth/change-password", {
+      method: "POST",
+      body: JSON.stringify({ current_password, new_password }),
+    }),
+  forgotPassword: (email: string) =>
+    request<{ ok: boolean; message: string }>("/auth/forgot-password", {
+      method: "POST",
+      body: JSON.stringify({ email }),
+    }),
+  resetPassword: (token: string, new_password: string) =>
+    request<{ access_token: string; user: any }>("/auth/reset-password", {
+      method: "POST",
+      body: JSON.stringify({ token, new_password }),
+    }),
 
   listPatients: (search?: string) =>
     request<any[]>(`/patients${search ? `?search=${encodeURIComponent(search)}` : ""}`),
@@ -74,53 +149,26 @@ export const api = {
   deletePatient: (id: string) => request<any>(`/patients/${id}`, { method: "DELETE" }),
   patientTimeline: (id: string) => request<any>(`/patients/${id}/timeline`),
 
-  scanPatientDocument: async (file: File) => {
-    const token = getToken();
+  scanPatientDocument: (file: File) => {
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetchWithTimeout("/api/patients/scan", {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail || res.statusText);
-    }
-    return res.json();
+    return upload<any>("/patients/scan", formData);
   },
 
   // Handwritten diary note (stylus) -> recognised patient + appointment fields.
-  readScribble: async (blob: Blob) => {
-    const token = getToken();
+  readScribble: (blob: Blob) => {
     const formData = new FormData();
     formData.append("file", new File([blob], "scribble.png", { type: "image/png" }));
-    const res = await fetchWithTimeout("/api/patients/scribble", {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail || res.statusText);
-    }
-    return res.json();
+    return upload<any>("/patients/scribble", formData);
   },
 
-  bulkImportPatients: async (file: File) => {
-    const token = getToken();
+  bulkImportPatients: (file: File) => {
     const formData = new FormData();
     formData.append("file", file);
-    const res = await fetchWithTimeout("/api/patients/bulk-import", {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail || res.statusText);
-    }
-    return res.json() as Promise<{ created: number; errors: { row: number; error: string }[]; total_rows: number }>;
+    return upload<{ created: number; errors: { row: number; error: string }[]; total_rows: number }>(
+      "/patients/bulk-import",
+      formData
+    );
   },
 
   listAppointments: (params?: Record<string, string>) => {
@@ -136,6 +184,11 @@ export const api = {
   listStaff: (role?: string) => request<any[]>(`/staff${role ? `?role=${role}` : ""}`),
   registerStaff: (data: any) => request<any>("/auth/register", { method: "POST", body: JSON.stringify(data) }),
   deactivateStaff: (userId: string) => request<any>(`/staff/${userId}/deactivate`, { method: "PATCH" }),
+  reactivateStaff: (userId: string) => request<any>(`/staff/${userId}/reactivate`, { method: "PATCH" }),
+  updateStaff: (userId: string, data: any) =>
+    request<any>(`/staff/${userId}`, { method: "PATCH", body: JSON.stringify(data) }),
+  resetStaffPassword: (userId: string, new_password: string) =>
+    request<any>(`/staff/${userId}/reset-password`, { method: "POST", body: JSON.stringify({ new_password }) }),
 
   dentalChart: (patientId: string) => request<any[]>(`/dental-chart/patient/${patientId}`),
   addChartEntry: (data: any) =>
@@ -163,22 +216,12 @@ export const api = {
 
   // Patient documents / X-rays
   listDocuments: (patientId: string) => request<any[]>(`/documents?patient_id=${patientId}`),
-  uploadDocument: async (patientId: string, category: string, file: File) => {
-    const token = getToken();
+  uploadDocument: (patientId: string, category: string, file: File) => {
     const formData = new FormData();
     formData.append("patient_id", patientId);
     formData.append("category", category);
     formData.append("file", file);
-    const res = await fetchWithTimeout("/api/documents", {
-      method: "POST",
-      headers: token ? { Authorization: `Bearer ${token}` } : {},
-      body: formData,
-    });
-    if (!res.ok) {
-      const body = await res.json().catch(() => ({}));
-      throw new Error(body.detail || res.statusText);
-    }
-    return res.json();
+    return upload<any>("/documents", formData);
   },
   deleteDocument: (docId: string) => request<any>(`/documents/${docId}`, { method: "DELETE" }),
 

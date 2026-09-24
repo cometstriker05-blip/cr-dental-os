@@ -10,6 +10,9 @@ import CommandPalette, { useCommandPalette } from "@/components/CommandPalette";
 import ShortcutsHelp, { useShortcutsHelp } from "@/components/ShortcutsHelp";
 import { AI_ENABLED, INTEGRATIONS_ENABLED } from "@/lib/config";
 
+// Reachable without signing in; rendered without the app chrome.
+const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password"]);
+
 // Pages hidden when their backing service isn't available.
 // Scribble is deliberately NOT here: it falls back to on-device recognition,
 // so it works with or without an AI key.
@@ -249,35 +252,39 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [router]);
 
+  const isPublic = PUBLIC_PATHS.has(pathname);
+
   useEffect(() => {
+    if (isPublic) return;
     const token = localStorage.getItem("dental_os_token");
-    if (!token && pathname !== "/login") {
+    if (!token) {
       router.replace("/login");
-    } else {
-      setReady(true);
-      if (token) {
-        // If the session token is expired/invalid the backend returns 401 on
-        // every call. Rather than stranding the user on error-filled pages
-        // ("could not validate credentials" everywhere), clear it and send them
-        // back to a fresh login.
-        api.me().then(setMe).catch((e: any) => {
-          const msg = String(e?.message || "");
-          if (msg.includes("credential") || msg.includes("401") || msg.includes("Not authenticated")) {
-            clearToken();
-            router.replace("/login");
-          }
-        });
-        api.listBranches().then(setBranches).catch(() => {});
-      }
+      return;
     }
-  }, [pathname, router]);
+    setReady(true);
+    // An expired/revoked token makes api.me() 401, and lib/api sends the
+    // browser back to /login on its own.
+    api.me()
+      .then((user) => {
+        setMe(user);
+        if (user?.must_change_password && pathname !== "/change-password") {
+          router.replace("/change-password");
+        }
+      })
+      .catch(() => {});
+    api.listBranches().then(setBranches).catch(() => {});
+    // Re-validating on every navigation is deliberate: it catches a session
+    // revoked in another tab without waiting for the next failed request.
+  }, [pathname, router, isPublic]);
 
   useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
-  if (pathname === "/login") return <>{children}</>;
+  if (isPublic) return <>{children}</>;
   if (!ready) return null;
+  // Full-screen, no navigation: the account must set its own password first.
+  if (pathname === "/change-password") return <>{children}</>;
 
   return (
     <div className="min-h-screen flex bg-paper">
@@ -351,6 +358,9 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
                       <p className="text-xs text-muted truncate">{me?.email || ""}</p>
                       {me?.role && <p className="text-xs text-clinical capitalize mt-0.5">{me.role}</p>}
                     </div>
+                    <Link href="/account" onClick={() => setAccountOpen(false)} className="block px-4 py-2.5 text-sm text-ink hover:bg-paper">
+                      My account &amp; password
+                    </Link>
                     <Link href="/settings" onClick={() => setAccountOpen(false)} className="block px-4 py-2.5 text-sm text-ink hover:bg-paper">
                       ⚙ Settings
                     </Link>
