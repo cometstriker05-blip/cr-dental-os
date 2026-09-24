@@ -258,9 +258,10 @@ class Payment(Base):
     id = Column(String, primary_key=True, default=gen_uuid)
     invoice_id = Column(String, ForeignKey("invoices.id"), nullable=False)
     amount = Column(Float, nullable=False)
-    method = Column(String, nullable=False)  # cash, card, upi, emi
+    method = Column(String, nullable=False)  # cash, upi, card, bank_transfer, insurance, other
     reference = Column(String, nullable=True)
     paid_at = Column(DateTime, default=datetime.utcnow)
+    recorded_by = Column(String, ForeignKey("users.id"), nullable=True)
 
     invoice = relationship("Invoice", back_populates="payments")
 
@@ -277,8 +278,11 @@ class Invoice(Base):
     branch_id = Column(String, ForeignKey("branches.id"), nullable=True)
     subtotal = Column(Float, default=0.0)
     tax_total = Column(Float, default=0.0)
+    discount = Column(Float, nullable=False, default=0.0)  # flat rupee amount off the invoice
     total = Column(Float, default=0.0)
     amount_paid = Column(Float, default=0.0)
+    notes = Column(Text, nullable=True)
+    created_by = Column(String, ForeignKey("users.id"), nullable=True)
 
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

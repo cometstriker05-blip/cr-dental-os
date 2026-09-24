@@ -1,5 +1,5 @@
 from datetime import datetime, date, timezone
-from typing import Annotated, Optional, List, Dict
+from typing import Annotated, Literal, Optional, List, Dict
 from pydantic import BaseModel, EmailStr, ConfigDict, Field, PlainSerializer
 
 # Audit timestamps are stored as naive UTC (see app/clock.py). Emitting them
@@ -245,6 +245,10 @@ class InvoiceCreate(BaseModel):
     appointment_id: Optional[str] = None
     # An invoice with no lines totals zero, which then reads as "unpaid" forever.
     items: List[InvoiceItemCreate] = Field(min_length=1)
+    discount: float = Field(default=0.0, ge=0)
+    notes: Optional[str] = None
+    # Optional payment taken at the counter while billing.
+    payment: Optional["PaymentCreate"] = None
 
 
 class InvoiceItemOut(BaseModel):
@@ -319,11 +323,14 @@ class PatientDocumentOut(BaseModel):
     url: Optional[str] = None  # short-lived signed URL, populated by the router
 
 
+PaymentMethod = Literal["cash", "upi", "card", "bank_transfer", "insurance", "other"]
+
+
 class PaymentCreate(BaseModel):
     # Without gt=0 a negative amount sails past the overpayment check and
     # drives amount_paid below zero.
     amount: float = Field(gt=0)
-    method: str
+    method: PaymentMethod = "cash"
     reference: Optional[str] = None
 
 
@@ -341,18 +348,31 @@ class InvoiceOut(BaseModel):
     id: str
     invoice_number: str
     patient_id: str
+    patient_name: Optional[str] = None
+    patient_phone: Optional[str] = None
     appointment_id: Optional[str] = None
     status: InvoiceStatus
     subtotal: float
     tax_total: float
+    discount: float = 0.0
     total: float
     amount_paid: float
+    notes: Optional[str] = None
     items: List[InvoiceItemOut] = []
     payments: List[PaymentOut] = []
     created_at: UtcDatetime
 
 
 # ---------- Dashboard ----------
+class BillingSummary(BaseModel):
+    collected_today: float
+    collected_this_month: float
+    outstanding_total: float
+    outstanding_count: int
+    invoiced_this_month: float
+    by_method_this_month: Dict[str, float]
+
+
 class RevenueTrendPoint(BaseModel):
     date: str
     revenue: float
@@ -802,3 +822,6 @@ class PlaceCallRequest(BaseModel):
     purpose: VoiceCallPurpose = VoiceCallPurpose.REMINDER_CUSTOM
     appointment_id: Optional[str] = None
     simulate: bool = False  # demo mode: log a realistic call without dialing via Vapi
+
+
+InvoiceCreate.model_rebuild()

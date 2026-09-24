@@ -1,232 +1,512 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
+import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import StatCard from "@/components/StatCard";
 import StatusBadge from "@/components/StatusBadge";
 import Modal from "@/components/Modal";
-import { printInvoice } from "@/lib/print";
-import { inr } from "@/lib/utils";
+import SlideOver from "@/components/SlideOver";
+import PatientPicker, { type PickedPatient } from "@/components/PatientPicker";
+import { REASONS } from "@/components/BookingModal";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/Toast";
+import { printInvoice, PAYMENT_METHODS } from "@/lib/print";
+import { formatDate, formatINR, phoneForLinks } from "@/lib/format";
 
-export default function BillingPage() {
+type Line = { description: string; quantity: number; unit_price: string; tax_percent: string };
+const EMPTY_LINE: Line = { description: "", quantity: 1, unit_price: "", tax_percent: "0" };
+const METHOD_KEYS = ["cash", "upi", "card", "bank_transfer", "insurance"] as const;
+
+function MethodPicker({ value, onChange }: { value: string; onChange: (m: string) => void }) {
+  return (
+    <div className="flex flex-wrap gap-1.5" role="radiogroup" aria-label="Payment method">
+      {METHOD_KEYS.map((m) => (
+        <button
+          key={m}
+          type="button"
+          role="radio"
+          aria-checked={value === m}
+          onClick={() => onChange(m)}
+          className={`px-3 py-1.5 rounded-md border text-xs ${value === m ? "border-primary bg-primary/10 text-primary font-medium" : "border-line text-muted hover:text-ink"}`}
+        >
+          {PAYMENT_METHODS[m]}
+        </button>
+      ))}
+    </div>
+  );
+}
+
+function balance(inv: any) {
+  return Math.max(0, (Number(inv.total) || 0) - (Number(inv.amount_paid) || 0));
+}
+
+function receiptText(inv: any) {
+  const lines = [
+    `CR Dental Care — ${inv.invoice_number}`,
+    `Patient: ${inv.patient_name || ""}`,
+    `Total: ${formatINR(inv.total, { paise: true })}`,
+    `Paid: ${formatINR(inv.amount_paid, { paise: true })}`,
+  ];
+  if (balance(inv) > 0.005) lines.push(`Balance due: ${formatINR(balance(inv), { paise: true })}`);
+  lines.push("Thank you!");
+  return lines.join("\n");
+}
+
+function BillingInner() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { toast } = useToast();
+
+  const [me, setMe] = useState<any>(null);
+  const [summary, setSummary] = useState<any>(null);
   const [invoices, setInvoices] = useState<any[]>([]);
-  const [patients, setPatients] = useState<any[]>([]);
-  const [showForm, setShowForm] = useState(false);
-  const [error, setError] = useState<string | null>(null);
-  const [patientId, setPatientId] = useState("");
-  const [items, setItems] = useState([{ description: "", quantity: 1, unit_price: 0, tax_percent: 18 }]);
-  const [payAmount, setPayAmount] = useState<Record<string, string>>({});
-  const [successInvoice, setSuccessInvoice] = useState<any | null>(null);
+  const [loading, setLoading] = useState(true);
+  const [tab, setTab] = useState<"all" | "outstanding" | "paid">(params.get("filter") === "outstanding" ? "outstanding" : "all");
+  const [search, setSearch] = useState("");
 
-  async function loadAll() {
+  const [selected, setSelected] = useState<any | null>(null);
+  const [payAmount, setPayAmount] = useState("");
+  const [payMethod, setPayMethod] = useState("cash");
+  const [payRef, setPayRef] = useState("");
+  const [paying, setPaying] = useState(false);
+
+  // New invoice
+  const [showForm, setShowForm] = useState(false);
+  const [patient, setPatient] = useState<PickedPatient | null>(null);
+  const [appointmentId, setAppointmentId] = useState<string | null>(null);
+  const [lines, setLines] = useState<Line[]>([{ ...EMPTY_LINE }]);
+  const [discount, setDiscount] = useState("");
+  const [notes, setNotes] = useState("");
+  const [collectNow, setCollectNow] = useState(true);
+  const [newMethod, setNewMethod] = useState("cash");
+  const [newPayAmount, setNewPayAmount] = useState("");
+  const [formError, setFormError] = useState<string | null>(null);
+  const [saving, setSaving] = useState(false);
+
+  const load = useCallback(async () => {
+    const q: Record<string, string> = {};
+    if (tab === "outstanding") q.outstanding = "true";
+    if (tab === "paid") q.status_filter = "paid";
+    if (search.trim()) q.search = search.trim();
     try {
-      const [inv, pats] = await Promise.all([api.listInvoices(), api.listPatients()]);
+      const [inv, sum] = await Promise.all([api.listInvoices(q), api.billingSummary()]);
       setInvoices(inv);
-      setPatients(pats);
+      setSummary(sum);
     } catch (e: any) {
-      setError(e.message);
+      toast(e.message, "error");
+    } finally {
+      setLoading(false);
     }
-  }
+  }, [tab, search, toast]);
 
   useEffect(() => {
-    loadAll();
-  }, []);
+    const t = setTimeout(load, search ? 250 : 0);
+    return () => clearTimeout(t);
+  }, [load, search]);
+  useEffect(() => { api.me().then(setMe).catch(() => {}); }, []);
 
-  const num = (v: unknown) => (Number.isFinite(Number(v)) ? Number(v) : 0);
-  const balanceOf = (i: any) => num(i.total) - num(i.amount_paid);
+  // Deep link from a completed appointment / quick action:
+  // /billing?new=1[&patient=<id>][&appointment=<id>]
+  useEffect(() => {
+    if (!params.get("new")) return;
+    const pid = params.get("patient");
+    const aid = params.get("appointment");
+    openNewInvoice();
+    if (pid) api.getPatient(pid).then(setPatient).catch(() => {});
+    if (aid) {
+      setAppointmentId(aid);
+      api.getAppointment(aid).then((a) => {
+        if (a.reason) setLines([{ ...EMPTY_LINE, description: a.reason }]);
+      }).catch(() => {});
+    }
+    router.replace("/billing");
+  }, [params]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const collected = invoices.reduce((sum, i) => sum + num(i.amount_paid), 0);
-  // Clamped per invoice. Summing the raw balance let an overpaid invoice cancel
-  // out genuinely unpaid ones, which is how "Outstanding" came out negative.
-  const outstanding = invoices.reduce((sum, i) => sum + Math.max(0, balanceOf(i)), 0);
-  // The other half of that: money taken beyond what was billed. Real money, so
-  // it gets its own line instead of quietly reducing what patients still owe.
-  const overpaid = invoices.reduce((sum, i) => sum + Math.max(0, -balanceOf(i)), 0);
-
-  const patientName = (id: string) => patients.find((p) => p.id === id)?.full_name || "Unknown patient";
-
-  function updateItem(idx: number, field: string, value: any) {
-    setItems((prev) => prev.map((it, i) => (i === idx ? { ...it, [field]: value } : it)));
+  function openNewInvoice() {
+    setPatient(null);
+    setAppointmentId(null);
+    setLines([{ ...EMPTY_LINE }]);
+    setDiscount("");
+    setNotes("");
+    setCollectNow(true);
+    setNewMethod("cash");
+    setNewPayAmount("");
+    setFormError(null);
+    setShowForm(true);
   }
 
-  async function handleCreate(e: React.FormEvent) {
+  const totals = useMemo(() => {
+    const subtotal = lines.reduce((s, l) => s + l.quantity * (Number(l.unit_price) || 0), 0);
+    const tax = lines.reduce((s, l) => s + l.quantity * (Number(l.unit_price) || 0) * ((Number(l.tax_percent) || 0) / 100), 0);
+    const total = Math.max(0, subtotal + tax - (Number(discount) || 0));
+    return { subtotal, tax, total };
+  }, [lines, discount]);
+
+  function updateLine(i: number, patch: Partial<Line>) {
+    setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
+  }
+
+  async function createInvoice(e: React.FormEvent) {
     e.preventDefault();
-    setError(null);
+    if (!patient) return setFormError("Choose a patient.");
+    const items = lines
+      .filter((l) => l.description.trim())
+      .map((l) => ({
+        description: l.description.trim(),
+        quantity: l.quantity,
+        unit_price: Number(l.unit_price) || 0,
+        tax_percent: Number(l.tax_percent) || 0,
+      }));
+    if (items.length === 0) return setFormError("Add at least one treatment or service.");
+    const pay = Number(newPayAmount || totals.total);
+    setSaving(true);
+    setFormError(null);
     try {
-      await api.createInvoice({ patient_id: patientId, items });
-      setPatientId("");
-      setItems([{ description: "", quantity: 1, unit_price: 0, tax_percent: 18 }]);
+      const inv = await api.createInvoice({
+        patient_id: patient.id,
+        appointment_id: appointmentId,
+        items,
+        discount: Number(discount) || 0,
+        notes: notes.trim() || null,
+        payment: collectNow && totals.total > 0 && pay > 0 ? { amount: pay, method: newMethod } : null,
+      });
       setShowForm(false);
-      loadAll();
-    } catch (e: any) {
-      setError(e.message);
+      toast(`Invoice ${inv.invoice_number} created`, "success");
+      setSelected(inv);
+      load();
+    } catch (err: any) {
+      setFormError(err.message);
+    } finally {
+      setSaving(false);
     }
   }
 
-  async function handlePay(inv: any) {
-    const amount = Number(payAmount[inv.id] || 0);
-    if (!amount) return;
+  function openInvoice(inv: any) {
+    setSelected(inv);
+    setPayAmount(balance(inv) > 0 ? String(balance(inv)) : "");
+    setPayMethod("cash");
+    setPayRef("");
+  }
+
+  async function recordPayment(e: React.FormEvent) {
+    e.preventDefault();
+    const amount = Number(payAmount);
+    if (!selected || !amount) return;
+    setPaying(true);
     try {
-      const updated = await api.addPayment(inv.id, { amount, method: "cash" });
-      setPayAmount({ ...payAmount, [inv.id]: "" });
-      loadAll();
-      setSuccessInvoice({ ...updated, lastPayment: amount });
-    } catch (e: any) {
-      setError(e.message);
+      const updated = await api.addPayment(selected.id, { amount, method: payMethod, reference: payRef.trim() || null });
+      setSelected(updated);
+      setPayAmount(balance(updated) > 0 ? String(balance(updated)) : "");
+      setPayRef("");
+      toast(`${formatINR(amount)} received via ${PAYMENT_METHODS[payMethod]}`, "success");
+      load();
+    } catch (err: any) {
+      toast(err.message, "error");
+    } finally {
+      setPaying(false);
     }
   }
+
+  async function voidPayment(p: any) {
+    if (!confirm(`Remove the ${formatINR(p.amount)} ${PAYMENT_METHODS[p.method] || p.method} payment from ${formatDate(p.paid_at)}?`)) return;
+    try {
+      const updated = await api.voidPayment(p.id);
+      setSelected(updated);
+      toast("Payment removed", "success");
+      load();
+    } catch (err: any) {
+      toast(err.message, "error");
+    }
+  }
+
+  const canBill = me && ["admin", "receptionist"].includes(me.role);
+  const methodBreakdown = summary
+    ? Object.entries(summary.by_method_this_month || {})
+        .sort((a: any, b: any) => b[1] - a[1])
+        .map(([m, v]) => `${PAYMENT_METHODS[m] || m} ${formatINR(v as number)}`)
+        .join(" · ")
+    : "";
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Sales</h2>
-          <p className="text-sm text-muted">Invoices, payments, and outstanding balances.</p>
+          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Billing</h2>
+          <p className="text-sm text-muted">Invoices, payments and dues.</p>
         </div>
-        <button
-          onClick={() => setShowForm(true)}
-          className="bg-primary text-white text-sm font-semibold px-4 py-2.5 rounded-lg shadow-card hover:bg-primaryDark hover:shadow-lg hover:-translate-y-px transition-all duration-150"
-        >
-          + New invoice
-        </button>
+        {canBill && <Button onClick={openNewInvoice}>+ New invoice</Button>}
       </div>
 
-      <div className="grid grid-cols-1 sm:grid-cols-2 gap-4 mb-8">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
+        <StatCard label="Collected today" value={formatINR(summary?.collected_today)} tone="success" />
         <StatCard
-          label="Total collected"
-          value={inr(collected)}
-          sub={`Across all ${invoices.length} invoice${invoices.length === 1 ? "" : "s"}`}
-          tone="success"
+          label="Collected this month"
+          value={formatINR(summary?.collected_this_month)}
+          sub={methodBreakdown || "No payments yet this month"}
+          tone="clinical"
         />
         <StatCard
           label="Outstanding"
-          value={inr(outstanding)}
-          sub={overpaid > 0 ? `Plus ${inr(overpaid)} overpaid — please review` : undefined}
-          tone={outstanding > 0 ? "warning" : "success"}
+          value={formatINR(summary?.outstanding_total)}
+          sub={`${summary?.outstanding_count ?? 0} unpaid invoice${summary?.outstanding_count === 1 ? "" : "s"}`}
+          tone={summary?.outstanding_total > 0 ? "warning" : "success"}
         />
       </div>
 
-      {error && <p className="text-sm text-danger mb-4">{error}</p>}
-
-      <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
-        {invoices.length === 0 && <p className="px-5 py-4 text-sm text-muted">No invoices yet.</p>}
-        {invoices.map((inv) => (
-          <div key={inv.id} className="px-5 py-4 text-sm">
-            <div className="flex items-center justify-between mb-1">
-              <div>
-                <span className="text-ink font-medium">{patientName(inv.patient_id)}</span>
-                <span className="text-muted text-xs ml-2">{inv.invoice_number}</span>
-              </div>
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => printInvoice(inv, patients.find((p) => p.id === inv.patient_id))}
-                  className="text-xs text-primary hover:underline"
-                >
-                  Print receipt
-                </button>
-                <StatusBadge status={inv.status} />
-              </div>
-            </div>
-            <p className="text-muted text-xs mb-2">
-              Total {inr(inv.total)} · Paid {inr(inv.amount_paid)} · Balance {inr(balanceOf(inv))}
-              {balanceOf(inv) < 0 && <span className="text-danger"> (overpaid)</span>}
-            </p>
-            {balanceOf(inv) > 0 && (
-              <div className="flex gap-2">
-                <input
-                  type="number"
-                  min={0}
-                  step="0.01"
-                  placeholder="Payment amount"
-                  value={payAmount[inv.id] || ""}
-                  onChange={(e) => setPayAmount({ ...payAmount, [inv.id]: e.target.value })}
-                  className="border border-line rounded-md px-2 py-1.5 text-xs w-40"
-                />
-                <button
-                  onClick={() => handlePay(inv)}
-                  className="text-xs bg-primary text-white px-3 py-1.5 rounded-md hover:bg-primaryDark"
-                >
-                  Record payment
-                </button>
-              </div>
-            )}
-          </div>
-        ))}
+      <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
+        <div className="inline-flex rounded-lg border border-line p-0.5 text-sm" role="tablist">
+          {([["all", "All"], ["outstanding", "Unpaid"], ["paid", "Paid"]] as const).map(([k, label]) => (
+            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
+              className={`px-3 py-1.5 rounded-md ${tab === k ? "bg-primary text-white" : "text-muted hover:text-ink"}`}>
+              {label}
+            </button>
+          ))}
+        </div>
+        <input
+          type="search"
+          aria-label="Search invoices"
+          placeholder="Search by patient, phone or invoice number…"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="flex-1 border border-line rounded-lg px-3 py-2 text-sm bg-surface text-ink placeholder:text-muted"
+        />
       </div>
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="New invoice" wide>
-        <form onSubmit={handleCreate} className="space-y-3">
-          <select
-            required
-            value={patientId}
-            onChange={(e) => setPatientId(e.target.value)}
-            className="w-full border border-line rounded-md px-3 py-2 text-sm"
-          >
-            <option value="">Select patient</option>
-            {patients.map((p) => <option key={p.id} value={p.id}>{p.full_name}</option>)}
-          </select>
+      <div className="border border-line rounded-xl bg-surface shadow-card overflow-x-auto">
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-left text-xs uppercase tracking-wide text-muted border-b border-line">
+              <th className="px-5 py-3 font-medium">Date</th>
+              <th className="px-3 py-3 font-medium">Invoice</th>
+              <th className="px-3 py-3 font-medium">Patient</th>
+              <th className="px-3 py-3 font-medium text-right">Total</th>
+              <th className="px-3 py-3 font-medium text-right">Balance</th>
+              <th className="px-5 py-3 font-medium">Status</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-line">
+            {!loading && invoices.length === 0 && (
+              <tr><td colSpan={6} className="px-5 py-10 text-center text-muted">
+                {search ? "No invoices match your search." : tab === "outstanding" ? "Nothing outstanding — all settled." : "No invoices yet."}
+              </td></tr>
+            )}
+            {invoices.map((inv) => (
+              <tr key={inv.id} onClick={() => openInvoice(inv)} className="cursor-pointer hover:bg-paper transition-colors">
+                <td className="px-5 py-3 text-muted whitespace-nowrap">{formatDate(inv.created_at)}</td>
+                <td className="px-3 py-3 text-ink font-mono text-xs whitespace-nowrap">{inv.invoice_number}</td>
+                <td className="px-3 py-3 text-ink font-medium">{inv.patient_name || "—"}</td>
+                <td className="px-3 py-3 text-right tabular-nums">{formatINR(inv.total)}</td>
+                <td className={`px-3 py-3 text-right tabular-nums ${balance(inv) > 0 ? "text-warning font-medium" : "text-muted"}`}>
+                  {balance(inv) > 0 ? formatINR(balance(inv)) : "—"}
+                </td>
+                <td className="px-5 py-3"><StatusBadge status={inv.status} /></td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
 
-          {items.map((it, idx) => (
-            <div key={idx} className="grid grid-cols-2 sm:grid-cols-4 gap-2">
-              <input
-                required
-                placeholder="Description"
-                value={it.description}
-                onChange={(e) => updateItem(idx, "description", e.target.value)}
-                className="col-span-2 w-full min-w-0 border border-line rounded-md px-3 py-2 text-sm"
-              />
-              <input
-                required
-                type="number"
-                min={1}
-                value={it.quantity}
-                onChange={(e) => updateItem(idx, "quantity", Number(e.target.value))}
-                className="w-full min-w-0 border border-line rounded-md px-3 py-2 text-sm"
-              />
-              <input
-                required
-                type="number"
-                min={0}
-                step="0.01"
-                placeholder="Unit price"
-                value={it.unit_price}
-                onChange={(e) => updateItem(idx, "unit_price", Number(e.target.value))}
-                className="w-full min-w-0 border border-line rounded-md px-3 py-2 text-sm"
-              />
+      {/* Invoice detail */}
+      <SlideOver
+        open={!!selected}
+        onClose={() => setSelected(null)}
+        title={selected?.invoice_number || "Invoice"}
+        footer={selected && (
+          <>
+            <Button variant="outline" className="flex-1" onClick={() => printInvoice(selected)}>Print</Button>
+            {selected.patient_phone && (
+              <Button asChild variant="outline" className="flex-1">
+                <a href={`https://wa.me/${phoneForLinks(selected.patient_phone)}?text=${encodeURIComponent(receiptText(selected))}`} target="_blank" rel="noreferrer">
+                  WhatsApp
+                </a>
+              </Button>
+            )}
+          </>
+        )}
+      >
+        {selected && (
+          <div className="space-y-6">
+            <div className="flex items-start justify-between gap-3">
+              <div>
+                <Link href={`/patients/${selected.patient_id}`} className="font-semibold text-ink hover:text-primary">
+                  {selected.patient_name || "Patient"} →
+                </Link>
+                <p className="text-xs text-muted">{formatDate(selected.created_at)}{selected.patient_phone ? ` · ${selected.patient_phone}` : ""}</p>
+              </div>
+              <StatusBadge status={selected.status} />
             </div>
-          ))}
 
-          <button
-            type="button"
-            onClick={() => setItems([...items, { description: "", quantity: 1, unit_price: 0, tax_percent: 18 }])}
-            className="text-sm text-primary hover:underline"
-          >
-            + Add line item
-          </button>
-
-          <button type="submit" className="w-full bg-primary text-white text-sm py-2.5 rounded-md hover:bg-primaryDark">
-            Create invoice
-          </button>
-        </form>
-      </Modal>
-
-      <Modal open={!!successInvoice} onClose={() => setSuccessInvoice(null)} title="">
-        {successInvoice && (
-          <div className="text-center py-4">
-            <div className="w-16 h-16 rounded-full bg-success/10 text-success flex items-center justify-center text-3xl mx-auto mb-4">
-              ✓
+            <div>
+              <table className="w-full text-sm">
+                <tbody className="divide-y divide-line">
+                  {(selected.items || []).map((it: any) => (
+                    <tr key={it.id}>
+                      <td className="py-2 text-ink">
+                        {it.description}
+                        {it.quantity > 1 && <span className="text-muted"> × {it.quantity}</span>}
+                        {it.tax_percent > 0 && <span className="text-muted text-xs"> (+{it.tax_percent}% GST)</span>}
+                      </td>
+                      <td className="py-2 text-right tabular-nums">{formatINR(it.quantity * it.unit_price, { paise: true })}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+              <dl className="mt-3 space-y-1 text-sm">
+                {selected.tax_total > 0 && <div className="flex justify-between text-muted"><dt>GST</dt><dd className="tabular-nums">{formatINR(selected.tax_total, { paise: true })}</dd></div>}
+                {selected.discount > 0 && <div className="flex justify-between text-muted"><dt>Discount</dt><dd className="tabular-nums">− {formatINR(selected.discount, { paise: true })}</dd></div>}
+                <div className="flex justify-between font-semibold text-ink border-t border-line pt-2"><dt>Total</dt><dd className="tabular-nums">{formatINR(selected.total, { paise: true })}</dd></div>
+                <div className="flex justify-between text-muted"><dt>Paid</dt><dd className="tabular-nums">{formatINR(selected.amount_paid, { paise: true })}</dd></div>
+                <div className={`flex justify-between font-semibold ${balance(selected) > 0 ? "text-warning" : "text-success"}`}>
+                  <dt>{balance(selected) > 0 ? "Balance due" : "Fully paid"}</dt>
+                  <dd className="tabular-nums">{balance(selected) > 0 ? formatINR(balance(selected), { paise: true }) : "✓"}</dd>
+                </div>
+              </dl>
+              {selected.notes && <p className="mt-3 text-xs text-muted whitespace-pre-wrap">{selected.notes}</p>}
             </div>
-            <h3 className="text-xl font-serif text-ink mb-1">Payment success</h3>
-            <p className="text-3xl font-serif text-ink my-3">{inr(successInvoice.lastPayment)}</p>
-            <p className="text-xs text-muted mb-6">Invoice {successInvoice.invoice_number}</p>
-            <div className="border border-line rounded-lg p-4 text-sm text-left space-y-2">
-              <div className="flex justify-between"><span className="text-muted">Amount paid</span><span>{inr(successInvoice.amount_paid)}</span></div>
-              <div className="flex justify-between"><span className="text-muted">Balance remaining</span><span>{inr(balanceOf(successInvoice))}</span></div>
-              <div className="flex justify-between"><span className="text-muted">Status</span><StatusBadge status={successInvoice.status} /></div>
-            </div>
+
+            {(selected.payments || []).length > 0 && (
+              <div>
+                <p className="text-xs text-muted uppercase mb-2">Payments</p>
+                <ul className="space-y-1.5">
+                  {selected.payments.map((p: any) => (
+                    <li key={p.id} className="flex items-center justify-between text-sm">
+                      <span className="text-ink">
+                        {formatINR(p.amount, { paise: true })} <span className="text-muted">· {PAYMENT_METHODS[p.method] || p.method}{p.reference ? ` · ${p.reference}` : ""} · {formatDate(p.paid_at)}</span>
+                      </span>
+                      {me?.role === "admin" && (
+                        <button onClick={() => voidPayment(p)} className="text-xs text-muted hover:text-danger">Remove</button>
+                      )}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+
+            {canBill && balance(selected) > 0 && (
+              <form onSubmit={recordPayment} className="border border-line rounded-lg p-4 space-y-3 bg-paper">
+                <p className="text-sm font-medium text-ink">Record a payment</p>
+                <MethodPicker value={payMethod} onChange={setPayMethod} />
+                <div className="flex gap-2">
+                  <div className="relative flex-1">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">₹</span>
+                    <input type="number" min={0} step="0.01" required aria-label="Amount" value={payAmount}
+                      onChange={(e) => setPayAmount(e.target.value)}
+                      className="w-full border border-line rounded-md pl-7 pr-3 py-2 text-sm bg-surface text-ink" />
+                  </div>
+                  {payMethod !== "cash" && (
+                    <input placeholder="Ref / UTR" aria-label="Reference" value={payRef} onChange={(e) => setPayRef(e.target.value)}
+                      className="w-32 border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink" />
+                  )}
+                </div>
+                <Button type="submit" className="w-full" disabled={paying || !Number(payAmount)}>
+                  {paying ? "Saving…" : `Receive ${formatINR(Number(payAmount) || 0)}`}
+                </Button>
+              </form>
+            )}
           </div>
         )}
+      </SlideOver>
+
+      {/* New invoice */}
+      <Modal open={showForm} onClose={() => setShowForm(false)} title="New invoice" wide>
+        <form onSubmit={createInvoice} className="space-y-5">
+          <div>
+            <Label>Patient</Label>
+            <PatientPicker value={patient} onChange={setPatient} autoFocus={!patient} />
+          </div>
+
+          <div>
+            <Label>Treatments &amp; services</Label>
+            <datalist id="procedures">{REASONS.map((r) => <option key={r} value={r} />)}</datalist>
+            <div className="space-y-2">
+              <div className="hidden sm:grid grid-cols-[1fr_4rem_7rem_5rem_1.5rem] gap-2 text-[11px] uppercase tracking-wide text-muted px-1">
+                <span>Description</span><span>Qty</span><span>Price (₹)</span><span>GST %</span><span />
+              </div>
+              {lines.map((l, i) => (
+                <div key={i} className="grid grid-cols-2 sm:grid-cols-[1fr_4rem_7rem_5rem_1.5rem] gap-2 items-center">
+                  <input list="procedures" required placeholder="e.g. Root canal (tooth 36)" aria-label="Description"
+                    value={l.description} onChange={(e) => updateLine(i, { description: e.target.value })}
+                    className="col-span-2 sm:col-span-1 border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink" />
+                  <input type="number" min={1} aria-label="Quantity" value={l.quantity}
+                    onChange={(e) => updateLine(i, { quantity: Math.max(1, Number(e.target.value) || 1) })}
+                    className="border border-line rounded-md px-2 py-2 text-sm bg-surface text-ink" />
+                  <input type="number" min={0} step="0.01" required aria-label="Price" placeholder="0" value={l.unit_price}
+                    onChange={(e) => updateLine(i, { unit_price: e.target.value })}
+                    className="border border-line rounded-md px-2 py-2 text-sm bg-surface text-ink" />
+                  <input type="number" min={0} max={100} step="0.01" aria-label="GST percent" value={l.tax_percent}
+                    onChange={(e) => updateLine(i, { tax_percent: e.target.value })}
+                    className="border border-line rounded-md px-2 py-2 text-sm bg-surface text-ink" />
+                  <button type="button" aria-label="Remove line" disabled={lines.length === 1}
+                    onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}
+                    className="text-muted hover:text-danger disabled:opacity-30">✕</button>
+                </div>
+              ))}
+            </div>
+            <button type="button" onClick={() => setLines((p) => [...p, { ...EMPTY_LINE }])} className="text-sm text-primary hover:underline mt-2">
+              + Add another line
+            </button>
+            <p className="text-[11px] text-muted mt-1">Most dental treatment is GST-exempt — leave GST at 0 unless the item is taxable.</p>
+          </div>
+
+          <div className="grid sm:grid-cols-2 gap-4">
+            <div>
+              <Label htmlFor="inv-discount">Discount (₹)</Label>
+              <input id="inv-discount" type="number" min={0} step="0.01" placeholder="0" value={discount}
+                onChange={(e) => setDiscount(e.target.value)}
+                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink" />
+            </div>
+            <div>
+              <Label htmlFor="inv-notes">Note on invoice (optional)</Label>
+              <input id="inv-notes" value={notes} onChange={(e) => setNotes(e.target.value)}
+                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink" />
+            </div>
+          </div>
+
+          <dl className="border-t border-line pt-3 space-y-1 text-sm">
+            <div className="flex justify-between text-muted"><dt>Subtotal</dt><dd className="tabular-nums">{formatINR(totals.subtotal, { paise: true })}</dd></div>
+            {totals.tax > 0 && <div className="flex justify-between text-muted"><dt>GST</dt><dd className="tabular-nums">{formatINR(totals.tax, { paise: true })}</dd></div>}
+            {Number(discount) > 0 && <div className="flex justify-between text-muted"><dt>Discount</dt><dd className="tabular-nums">− {formatINR(Number(discount), { paise: true })}</dd></div>}
+            <div className="flex justify-between text-lg font-semibold text-ink"><dt>Total</dt><dd className="tabular-nums">{formatINR(totals.total, { paise: true })}</dd></div>
+          </dl>
+
+          {totals.total > 0 && (
+            <div className="border border-line rounded-lg p-4 space-y-3 bg-paper">
+              <label className="flex items-center gap-2 text-sm text-ink font-medium">
+                <input type="checkbox" checked={collectNow} onChange={(e) => setCollectNow(e.target.checked)} />
+                Collect payment now
+              </label>
+              {collectNow && (
+                <>
+                  <MethodPicker value={newMethod} onChange={setNewMethod} />
+                  <div className="relative">
+                    <span className="absolute left-3 top-1/2 -translate-y-1/2 text-sm text-muted">₹</span>
+                    <input type="number" min={0} step="0.01" aria-label="Amount received"
+                      placeholder={totals.total.toFixed(2)} value={newPayAmount} onChange={(e) => setNewPayAmount(e.target.value)}
+                      className="w-full border border-line rounded-md pl-7 pr-3 py-2 text-sm bg-surface text-ink" />
+                  </div>
+                  <p className="text-[11px] text-muted">Leave blank to receive the full amount. Enter less for a part payment.</p>
+                </>
+              )}
+            </div>
+          )}
+
+          {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
+          <Button type="submit" className="w-full" disabled={saving}>
+            {saving ? "Creating…" : collectNow && totals.total > 0 ? `Create invoice & receive ${formatINR(Number(newPayAmount) || totals.total)}` : "Create invoice"}
+          </Button>
+        </form>
       </Modal>
     </div>
+  );
+}
+
+export default function BillingPage() {
+  return (
+    <Suspense>
+      <BillingInner />
+    </Suspense>
   );
 }

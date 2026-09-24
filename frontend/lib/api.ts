@@ -311,8 +311,15 @@ export const api = {
   reviewLeave: (id: string, status: string) =>
     request<any>(`/hr/leave/${id}?status_value=${status}`, { method: "PATCH" }),
 
-  listInvoices: (patientId?: string) =>
-    request<any[]>(`/billing/invoices${patientId ? `?patient_id=${patientId}` : ""}`),
+  listInvoices: (params?: string | Record<string, string>) => {
+    // A bare string is a patient id (older call sites).
+    const q = typeof params === "string" ? { patient_id: params } : params;
+    const qs = q && Object.keys(q).length ? `?${new URLSearchParams(q).toString()}` : "";
+    return request<any[]>(`/billing/invoices${qs}`);
+  },
+  getInvoice: (id: string) => request<any>(`/billing/invoices/${id}`),
+  billingSummary: () => request<any>("/billing/summary"),
+  voidPayment: (paymentId: string) => request<any>(`/billing/payments/${paymentId}`, { method: "DELETE" }),
   createInvoice: (data: any) =>
     request<any>("/billing/invoices", { method: "POST", body: JSON.stringify(data) }),
   addPayment: (invoiceId: string, data: any) =>

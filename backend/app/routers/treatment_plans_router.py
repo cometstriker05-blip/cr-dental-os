@@ -6,7 +6,7 @@ from sqlalchemy.orm import Session
 from app.database import get_db
 from app import models, schemas
 from app.auth import get_current_user, require_roles
-from app.routers.billing_router import _generate_invoice_number, _recalc_invoice
+from app.routers.billing_router import _generate_invoice_number, _recalc_invoice, _out
 
 router = APIRouter(prefix="/api/treatment-plans", tags=["treatment-plans"])
 
@@ -162,10 +162,12 @@ def convert_to_invoice(
         invoice_number=_generate_invoice_number(db),
         patient_id=plan.patient_id,
         status=models.InvoiceStatus.UNPAID,
+        notes=f"From treatment plan: {plan.title}",
+        created_by=current_user.id,
     )
     for it in billable:
         invoice.items.append(models.InvoiceItem(
-            description=it.description,
+            description=f"{it.description} (tooth {it.tooth_number})" if it.tooth_number else it.description,
             quantity=1,
             unit_price=it.cost,
             tax_percent=0.0,
@@ -178,4 +180,4 @@ def convert_to_invoice(
     plan.status = models.TreatmentPlanStatus.IN_PROGRESS
     db.commit()
     db.refresh(invoice)
-    return invoice
+    return _out(db, [invoice])[0]

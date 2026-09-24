@@ -35,7 +35,7 @@ const NAV_GROUPS = [
   {
     label: "FINANCE",
     items: [
-      { href: "/billing", label: "Sales" },
+      { href: "/billing", label: "Billing" },
       { href: "/purchases", label: "Purchases" },
     ],
   },

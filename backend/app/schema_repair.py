@@ -41,6 +41,10 @@ _COLUMN_STATEMENTS = [
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMP",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMP",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP",
+    "ALTER TABLE invoices ADD COLUMN IF NOT EXISTS discount DOUBLE PRECISION NOT NULL DEFAULT 0",
+    "ALTER TABLE invoices ADD COLUMN IF NOT EXISTS notes TEXT",
+    "ALTER TABLE invoices ADD COLUMN IF NOT EXISTS created_by VARCHAR",
+    "ALTER TABLE payments ADD COLUMN IF NOT EXISTS recorded_by VARCHAR",
 ]
 
 _EXPECTED_TABLES = ["treatment_plans", "treatment_plan_items", "patient_documents"]

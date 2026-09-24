@@ -90,10 +90,23 @@ function openPrintWindow(title: string, inner: string) {
 
 // ---------------------------------------------------------------------------
 
-export function printInvoice(invoice: any, patient: any) {
+export const PAYMENT_METHODS: Record<string, string> = {
+  cash: "Cash",
+  upi: "UPI",
+  card: "Card",
+  bank_transfer: "Bank transfer",
+  insurance: "Insurance",
+  other: "Other",
+};
+
+/** `patient` is optional — invoices from the API carry patient_name/phone. */
+export function printInvoice(invoice: any, patient?: any) {
   const items: any[] = invoice.items || [];
   const payments: any[] = invoice.payments || [];
-  const balance = (invoice.total || 0) - (invoice.amount_paid || 0);
+  const balance = Math.max(0, (invoice.total || 0) - (invoice.amount_paid || 0));
+  const hasTax = (invoice.tax_total || 0) > 0;
+  const name = patient?.full_name || invoice.patient_name || "Patient";
+  const phone = patient?.phone || invoice.patient_phone || "";
 
   const rows = items.length
     ? items
@@ -103,29 +116,29 @@ export function printInvoice(invoice: any, patient: any) {
             <td>${esc(it.description)}</td>
             <td class="num">${esc(it.quantity)}</td>
             <td class="num">${money(it.unit_price)}</td>
-            <td class="num">${esc(it.tax_percent)}%</td>
+            ${hasTax ? `<td class="num">${esc(it.tax_percent)}%</td>` : ""}
             <td class="num">${money(line)}</td>
           </tr>`;
         })
         .join("")
-    : `<tr><td colspan="5" style="color:#8a94a6">No line items.</td></tr>`;
+    : `<tr><td colspan="${hasTax ? 5 : 4}" style="color:#8a94a6">No line items.</td></tr>`;
 
   const payRows = payments.length
     ? `<div class="meta-label" style="margin-top:16px">Payments received</div>
-       <table><thead><tr><th>Date</th><th>Method</th><th class="num">Amount</th></tr></thead><tbody>${payments
+       <table><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th class="num">Amount</th></tr></thead><tbody>${payments
          .map(
-           (p) => `<tr><td>${fmtDate(p.paid_at)}</td><td style="text-transform:capitalize">${esc(p.method)}</td><td class="num">${money(p.amount)}</td></tr>`
+           (p) => `<tr><td>${fmtDate(p.paid_at)}</td><td>${esc(PAYMENT_METHODS[p.method] || p.method)}</td><td>${esc(p.reference || "—")}</td><td class="num">${money(p.amount)}</td></tr>`
          )
          .join("")}</tbody></table>`
     : "";
 
   openPrintWindow(`Invoice ${invoice.invoice_number}`, `
-    <div class="doc-title">Tax Invoice / Receipt</div>
+    <div class="doc-title">${hasTax ? "Tax Invoice" : "Invoice"} ${balance <= 0.005 ? "/ Receipt" : ""}</div>
     <div class="meta">
       <div class="meta-block">
         <div class="meta-label">Billed to</div>
-        <strong>${esc(patient?.full_name || "Patient")}</strong><br/>
-        ${esc(patient?.phone || "")}${patient?.address ? "<br/>" + esc(patient.address) : ""}
+        <strong>${esc(name)}</strong><br/>
+        ${esc(phone)}${patient?.address ? "<br/>" + esc(patient.address) : ""}
       </div>
       <div class="meta-block" style="text-align:right">
         <div class="meta-label">Invoice</div>
@@ -135,18 +148,21 @@ export function printInvoice(invoice: any, patient: any) {
       </div>
     </div>
     <table>
-      <thead><tr><th>Description</th><th class="num">Qty</th><th class="num">Rate</th><th class="num">Tax</th><th class="num">Amount</th></tr></thead>
+      <thead><tr><th>Treatment / service</th><th class="num">Qty</th><th class="num">Rate</th>${hasTax ? '<th class="num">GST</th>' : ""}<th class="num">Amount</th></tr></thead>
       <tbody>${rows}</tbody>
     </table>
     <table class="totals">
       <tr><td>Subtotal</td><td class="num">${money(invoice.subtotal)}</td></tr>
-      <tr><td>Tax (GST)</td><td class="num">${money(invoice.tax_total)}</td></tr>
+      ${hasTax ? `<tr><td>GST</td><td class="num">${money(invoice.tax_total)}</td></tr>` : ""}
+      ${(invoice.discount || 0) > 0 ? `<tr><td>Discount</td><td class="num">− ${money(invoice.discount)}</td></tr>` : ""}
       <tr class="grand"><td>Total</td><td class="num">${money(invoice.total)}</td></tr>
       <tr><td>Paid</td><td class="num">${money(invoice.amount_paid)}</td></tr>
       <tr style="font-weight:600"><td>Balance due</td><td class="num">${money(balance)}</td></tr>
     </table>
     ${payRows}
+    ${invoice.notes ? `<div class="note-box" style="margin-top:16px">${esc(invoice.notes)}</div>` : ""}
     <div class="sign"><span class="sign-line">Authorised signatory</span></div>
+    <p style="text-align:center;margin-top:24px;font-size:12px;color:#55606b">Thank you for choosing ${esc(CLINIC.name)}.</p>
   `);
 }
 
