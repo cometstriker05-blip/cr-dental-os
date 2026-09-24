@@ -1,275 +1,154 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
+import PatientForm from "@/components/PatientForm";
+import { RowsSkeleton } from "@/components/Skeleton";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/Toast";
+import { ageFrom, dayLabel, formatDate, formatINR } from "@/lib/format";
 
-const CHIEF_COMPLAINTS = [
-  "Implant Consultation",
-  "Crown / Bridge",
-  "Dentures",
-  "Full Mouth Rehab",
-  "Veneers / Smile Design",
-  "Tooth Pain",
-  "Broken Tooth",
-  "Check-up / Cleaning",
-];
+const PAGE = 50;
 
-const GENDERS = ["Male", "Female", "Other"];
-
-const EMPTY_FORM = {
-  full_name: "",
-  phone: "",
-  date_of_birth: "",
-  gender: "",
-  address: "",
-  chief_complaint: "",
-};
-
-function ageFromDob(dob: string): string {
-  if (!dob) return "";
-  const d = new Date(dob);
-  if (isNaN(d.getTime())) return "";
-  const now = new Date();
-  let age = now.getFullYear() - d.getFullYear();
-  const m = now.getMonth() - d.getMonth();
-  if (m < 0 || (m === 0 && now.getDate() < d.getDate())) age--;
-  return age >= 0 && age < 130 ? `${age} yrs` : "";
-}
-
-export default function PatientsPage() {
+function PatientsInner() {
+  const router = useRouter();
+  const params = useSearchParams();
+  const { toast } = useToast();
   const [patients, setPatients] = useState<any[]>([]);
   const [search, setSearch] = useState("");
+  const [loading, setLoading] = useState(true);
+  const [hasMore, setHasMore] = useState(false);
+  const [loadingMore, setLoadingMore] = useState(false);
   const [showForm, setShowForm] = useState(false);
-  const [form, setForm] = useState({ ...EMPTY_FORM });
-  const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const { toast } = useToast();
-
-  async function load() {
-    try {
-      const data = await api.listPatients(search || undefined);
-      setPatients(data);
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
 
   useEffect(() => {
-    const t = setTimeout(load, 250);
+    if (params.get("new")) {
+      setShowForm(true);
+      router.replace("/patients");
+    }
+  }, [params, router]);
+
+  useEffect(() => {
+    setLoading(true);
+    const t = setTimeout(() => {
+      api.listPatients(search.trim() || undefined)
+        .then((rows) => { setPatients(rows); setHasMore(rows.length === PAGE); setError(null); })
+        .catch((e) => setError(e.message))
+        .finally(() => setLoading(false));
+    }, search ? 250 : 0);
     return () => clearTimeout(t);
   }, [search]);
 
-  async function handleCreate(e: React.FormEvent) {
-    e.preventDefault();
-    setError(null);
-    setSaving(true);
-    // Drop empty optional fields so the API doesn't try to parse "" as a date, etc.
-    const payload: Record<string, string> = { full_name: form.full_name, phone: form.phone };
-    (["date_of_birth", "gender", "address", "chief_complaint"] as const).forEach((k) => {
-      if (form[k]) payload[k] = form[k];
-    });
+  async function loadMore() {
+    setLoadingMore(true);
     try {
-      await api.createPatient(payload);
-      setForm({ ...EMPTY_FORM });
-      setShowForm(false);
-      toast("Patient registered", "success");
-      load();
+      const rows = await api.listPatients(search.trim() || undefined, patients.length);
+      setPatients((prev) => [...prev, ...rows]);
+      setHasMore(rows.length === PAGE);
     } catch (e: any) {
-      setError(e.message);
-      toast(e.message || "Could not register patient", "error");
+      toast(e.message, "error");
     } finally {
-      setSaving(false);
+      setLoadingMore(false);
     }
   }
 
-  const age = ageFromDob(form.date_of_birth);
-  const canSubmit = form.full_name.trim() && form.phone.trim();
-
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
+      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
         <div>
-          <h2 className="text-4xl md:text-5xl font-serif font-semibold text-ink tracking-tight leading-[1.05]">Patients</h2>
-          <p className="text-sm text-muted mt-2">Search, add, and manage patient records.</p>
+          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Patients</h2>
+          <p className="text-sm text-muted">Search, register and open patient charts.</p>
         </div>
         <div className="flex gap-2">
-          <Link
-            href="/patients/import"
-            className="text-sm border border-line px-4 py-2.5 rounded-lg hover:bg-paper text-ink"
-          >
-            Import old records
-          </Link>
-          <button
-            onClick={() => setShowForm(true)}
-            className="btn-glow bg-primary text-white text-sm font-semibold px-4 py-2.5 rounded-lg shadow-card hover:bg-primaryDark hover:shadow-lg hover:-translate-y-px transition-all duration-150"
-          >
-            + New patient
-          </button>
+          <Button asChild variant="outline"><Link href="/patients/import">Import records</Link></Button>
+          <Button onClick={() => setShowForm(true)}>+ New patient</Button>
         </div>
       </div>
 
       <label htmlFor="patient-search" className="sr-only">Search patients</label>
       <input
         id="patient-search"
-        placeholder="Search by name or phone..."
+        type="search"
+        autoFocus
+        placeholder="Search by name or phone…"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        className="w-full border border-line rounded-lg px-4 py-2.5 text-sm mb-5 bg-surface shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30"
+        className="w-full border border-line rounded-lg px-4 py-2.5 text-sm mb-5 bg-surface text-ink shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30"
       />
 
-      {error && !showForm && <p className="text-sm text-danger mb-4" role="alert">{error}</p>}
+      {error && <p className="text-sm text-danger mb-4" role="alert">{error}</p>}
 
       <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
-        {patients.length === 0 && <p className="px-5 py-4 text-sm text-muted">No patients found.</p>}
-        {patients.map((p) => (
-          <Link
-            key={p.id}
-            href={`/patients/${p.id}`}
-            className="px-5 py-3.5 flex items-center gap-4 hover:bg-paper transition-colors block"
-          >
-            <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-medium text-sm shrink-0">
-              {p.full_name.charAt(0)}
-            </div>
-            <div className="flex-1 min-w-0">
-              <p className="text-ink font-medium text-sm">{p.full_name}</p>
-              <p className="text-muted text-xs">
-                {p.phone}
-                {p.chief_complaint ? ` · ${p.chief_complaint}` : ""}
-              </p>
-            </div>
-            {p.chief_complaint && (
-              <span className="hidden sm:inline text-xs text-clinical bg-clinical/10 px-2 py-1 rounded-full whitespace-nowrap">
-                {p.chief_complaint}
-              </span>
-            )}
-            {p.allergies && (
-              <span className="text-xs text-accent bg-accent/10 px-2 py-1 rounded-full whitespace-nowrap">⚠ {p.allergies}</span>
-            )}
-          </Link>
-        ))}
+        {loading && patients.length === 0 && <RowsSkeleton rows={6} />}
+        {!loading && patients.length === 0 && (
+          <div className="px-5 py-12 text-center">
+            <p className="text-sm text-muted mb-3">{search ? `No patient matches “${search}”.` : "No patients registered yet."}</p>
+            <Button size="sm" onClick={() => setShowForm(true)}>+ Register {search && !/\d/.test(search) ? `“${search}”` : "a patient"}</Button>
+          </div>
+        )}
+        {patients.map((p) => {
+          const age = ageFrom(p.date_of_birth);
+          const meta = [p.phone, age != null ? `${age} yrs` : null, p.gender].filter(Boolean).join(" · ");
+          return (
+            <Link key={p.id} href={`/patients/${p.id}`} className="px-5 py-3.5 flex items-center gap-4 hover:bg-paper transition-colors">
+              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm shrink-0">
+                {p.full_name.charAt(0).toUpperCase()}
+              </div>
+              <div className="flex-1 min-w-0">
+                <p className="text-ink font-medium text-sm flex items-center gap-2 flex-wrap">
+                  {p.full_name}
+                  {p.allergies && (
+                    <span className="text-[10px] font-semibold uppercase tracking-wide text-danger bg-danger/10 px-1.5 py-0.5 rounded" title={`Allergies: ${p.allergies}`}>
+                      Allergy
+                    </span>
+                  )}
+                </p>
+                <p className="text-muted text-xs truncate">{meta}{p.chief_complaint ? ` · ${p.chief_complaint}` : ""}</p>
+              </div>
+              <div className="hidden md:block text-right text-xs w-36 shrink-0">
+                {p.next_visit ? (
+                  <p className="text-primary">Next: {dayLabel(p.next_visit)}</p>
+                ) : p.last_visit ? (
+                  <p className="text-muted">Last visit {formatDate(p.last_visit)}</p>
+                ) : (
+                  <p className="text-muted">New patient</p>
+                )}
+              </div>
+              <div className="text-right text-xs w-24 shrink-0">
+                {p.balance_due > 0 ? <p className="text-warning font-medium">{formatINR(p.balance_due)} due</p> : <p className="text-muted/60">—</p>}
+              </div>
+            </Link>
+          );
+        })}
       </div>
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="New patient registration">
-        <p className="text-xs text-muted -mt-2 mb-4">
-          Just the essentials to get started — you can add clinical details later.
-        </p>
-        <form onSubmit={handleCreate} className="space-y-4">
-          <div>
-            <label htmlFor="pf-name" className="block text-xs font-medium text-ink mb-1">
-              Full name <span className="text-danger">*</span>
-            </label>
-            <input
-              id="pf-name"
-              required
-              autoFocus
-              placeholder="e.g. Priya Sharma"
-              value={form.full_name}
-              onChange={(e) => setForm({ ...form, full_name: e.target.value })}
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
-            />
-          </div>
+      {hasMore && (
+        <div className="text-center mt-4">
+          <Button variant="outline" onClick={loadMore} disabled={loadingMore}>{loadingMore ? "Loading…" : "Show more patients"}</Button>
+        </div>
+      )}
 
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="pf-phone" className="block text-xs font-medium text-ink mb-1">
-                Mobile number <span className="text-danger">*</span>
-              </label>
-              <input
-                id="pf-phone"
-                required
-                type="tel"
-                inputMode="tel"
-                placeholder="10-digit mobile"
-                value={form.phone}
-                onChange={(e) => setForm({ ...form, phone: e.target.value })}
-                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-            </div>
-            <div>
-              <label htmlFor="pf-gender" className="block text-xs font-medium text-ink mb-1">Gender</label>
-              <select
-                id="pf-gender"
-                value={form.gender}
-                onChange={(e) => setForm({ ...form, gender: e.target.value })}
-                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
-              >
-                <option value="">Select…</option>
-                {GENDERS.map((g) => <option key={g} value={g}>{g}</option>)}
-              </select>
-            </div>
-          </div>
-
-          <div className="grid grid-cols-2 gap-3">
-            <div>
-              <label htmlFor="pf-dob" className="block text-xs font-medium text-ink mb-1">
-                Date of birth {age && <span className="text-muted font-normal">· {age}</span>}
-              </label>
-              <input
-                id="pf-dob"
-                type="date"
-                max={new Date().toISOString().slice(0, 10)}
-                value={form.date_of_birth}
-                onChange={(e) => setForm({ ...form, date_of_birth: e.target.value })}
-                className="w-full min-w-0 border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-            </div>
-            <div>
-              <label htmlFor="pf-address" className="block text-xs font-medium text-ink mb-1">Address / City</label>
-              <input
-                id="pf-address"
-                placeholder="e.g. Andheri, Mumbai"
-                value={form.address}
-                onChange={(e) => setForm({ ...form, address: e.target.value })}
-                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
-              />
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-xs font-medium text-ink mb-1.5">Chief complaint / reason for visit</label>
-            <div className="flex flex-wrap gap-1.5 mb-2" role="group" aria-label="Common reasons for visit">
-              {CHIEF_COMPLAINTS.map((c) => {
-                const active = form.chief_complaint === c;
-                return (
-                  <button
-                    key={c}
-                    type="button"
-                    onClick={() => setForm({ ...form, chief_complaint: active ? "" : c })}
-                    aria-pressed={active}
-                    className={`text-xs px-2.5 py-1 rounded-full border transition-colors ${
-                      active
-                        ? "bg-primary text-white border-primary"
-                        : "border-line text-muted hover:text-ink hover:border-muted"
-                    }`}
-                  >
-                    {c}
-                  </button>
-                );
-              })}
-            </div>
-            <input
-              aria-label="Chief complaint"
-              placeholder="Or type another reason…"
-              value={form.chief_complaint}
-              onChange={(e) => setForm({ ...form, chief_complaint: e.target.value })}
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30"
-            />
-          </div>
-
-          {error && showForm && <p className="text-sm text-danger" role="alert">{error}</p>}
-
-          <button
-            type="submit"
-            disabled={!canSubmit || saving}
-            className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-md hover:bg-primaryDark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
-            {saving ? "Registering…" : "Register patient"}
-          </button>
-        </form>
+      <Modal open={showForm} onClose={() => setShowForm(false)} title="Register new patient" wide>
+        <PatientForm
+          onSaved={(p) => {
+            setShowForm(false);
+            toast(`${p.full_name} registered`, "success");
+            router.push(`/patients/${p.id}`);
+          }}
+        />
       </Modal>
     </div>
+  );
+}
+
+export default function PatientsPage() {
+  return (
+    <Suspense>
+      <PatientsInner />
+    </Suspense>
   );
 }

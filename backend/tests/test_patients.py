@@ -45,3 +45,33 @@ def test_conflict_message_names_the_clash(client, admin_headers, patient, doctor
     assert res.status_code == 409
     assert "10:00 am–10:30 am" in res.json()["detail"]
     assert "Priya Sharma" in res.json()["detail"]
+
+
+def test_patient_list_shows_visits_and_balance(client, admin_headers, patient, doctor):
+    client.post("/api/appointments", headers=admin_headers, json={
+        "patient_id": patient.id, "doctor_id": doctor.id, "start_time": at(10), "end_time": at(10, 30),
+    })
+    client.post("/api/billing/invoices", headers=admin_headers, json={
+        "patient_id": patient.id, "items": [{"description": "Scaling", "unit_price": 1200}],
+    })
+    row = client.get("/api/patients", headers=admin_headers).json()[0]
+    assert row["next_visit"] is not None
+    assert row["last_visit"] is None
+    assert row["balance_due"] == 1200
+
+
+def test_search_ignores_phone_spacing(client, admin_headers, patient):
+    assert len(client.get("/api/patients?search=98765 43210", headers=admin_headers).json()) == 1
+
+
+def test_timeline_includes_note_author(client, db, doctor, patient):
+    from tests.conftest import login
+    headers = login(client, doctor.email)
+    res = client.post("/api/clinical-notes", headers=headers, json={"patient_id": patient.id, "note": "Caries on 36"})
+    assert res.status_code == 200, res.text
+    tl = client.get(f"/api/patients/{patient.id}/timeline", headers=headers).json()
+    assert tl["clinical_notes"][0]["doctor_name"] == "Dr. Test"
+
+
+def test_blank_name_rejected(client, admin_headers):
+    assert client.post("/api/patients", headers=admin_headers, json={"full_name": "  ", "phone": "9"}).status_code == 400

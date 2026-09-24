@@ -3,6 +3,8 @@
 // fights the app's layout/theme — what you see is exactly what prints. No
 // external dependency; the browser's native "Save as PDF" gives you a PDF too.
 
+import { ageFrom } from "@/lib/format";
+
 const CLINIC = {
   name: "CR Dental Care",
   doctor: "Dr. C. Vijai Krishnan, MDS",
@@ -167,9 +169,8 @@ export function printInvoice(invoice: any, patient?: any) {
 }
 
 export function printPrescription(note: any, patient: any, doctorName?: string) {
-  const age = patient?.date_of_birth
-    ? Math.max(0, new Date().getFullYear() - new Date(patient.date_of_birth).getFullYear()) + " yrs"
-    : "";
+  const years = ageFrom(patient?.date_of_birth);
+  const age = years != null ? `${years} yrs` : "";
   openPrintWindow(`Prescription — ${patient?.full_name || "Patient"}`, `
     <div class="doc-title">Prescription</div>
     <div class="meta">
@@ -183,6 +184,7 @@ export function printPrescription(note: any, patient: any, doctorName?: string) 
         <div class="meta-label">Date</div>${fmtDate(note?.created_at)}
       </div>
     </div>
+    ${patient?.allergies ? `<div style="margin-bottom:12px;padding:8px 12px;border:1px solid #d62a22;border-radius:6px;color:#d62a22;font-weight:600">Allergies: ${esc(patient.allergies)}</div>` : ""}
     ${note?.note ? `<div class="meta-label">Clinical note / diagnosis</div><div class="note-box">${esc(note.note)}</div>` : ""}
     <div style="margin-top:18px" class="rx-symbol">℞</div>
     <div class="rx-body">${esc(note?.prescription || "")}</div>

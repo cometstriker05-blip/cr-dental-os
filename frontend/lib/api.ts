@@ -141,11 +141,18 @@ export const api = {
       body: JSON.stringify({ token, new_password }),
     }),
 
-  listPatients: (search?: string) =>
-    request<any[]>(`/patients${search ? `?search=${encodeURIComponent(search)}` : ""}`),
+  listPatients: (search?: string, skip = 0) => {
+    const q = new URLSearchParams();
+    if (search) q.set("search", search);
+    if (skip) q.set("skip", String(skip));
+    const qs = q.toString();
+    return request<any[]>(`/patients${qs ? `?${qs}` : ""}`);
+  },
   getPatient: (id: string) => request<any>(`/patients/${id}`),
   createPatient: (data: any) =>
     request<any>("/patients", { method: "POST", body: JSON.stringify(data) }),
+  updatePatient: (id: string, data: any) =>
+    request<any>(`/patients/${id}`, { method: "PATCH", body: JSON.stringify(data) }),
   deletePatient: (id: string) => request<any>(`/patients/${id}`, { method: "DELETE" }),
   patientTimeline: (id: string) => request<any>(`/patients/${id}/timeline`),
 

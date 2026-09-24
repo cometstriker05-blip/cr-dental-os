@@ -111,6 +111,12 @@ function BillingInner() {
   // Deep link from a completed appointment / quick action:
   // /billing?new=1[&patient=<id>][&appointment=<id>]
   useEffect(() => {
+    const invoiceId = params.get("invoice");
+    if (invoiceId) {
+      api.getInvoice(invoiceId).then(openInvoice).catch(() => {});
+      router.replace("/billing");
+      return;
+    }
     if (!params.get("new")) return;
     const pid = params.get("patient");
     const aid = params.get("appointment");

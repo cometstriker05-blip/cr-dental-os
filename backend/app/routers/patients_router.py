@@ -5,11 +5,12 @@ from typing import Optional, List
 
 from fastapi import APIRouter, Depends, HTTPException, Query, UploadFile, File
 from sqlalchemy.orm import Session
-from sqlalchemy import or_
+from sqlalchemy import func, or_
 
 from app.database import get_db
 from app import models, schemas
 from app.auth import get_current_user, require_roles
+from app.clock import clinic_now
 from app.notifications import NotificationError
 
 router = APIRouter(prefix="/api/patients", tags=["patients"])
@@ -25,14 +26,19 @@ def create_patient(
         require_roles(models.UserRole.ADMIN, models.UserRole.RECEPTIONIST, models.UserRole.DOCTOR)
     ),
 ):
-    patient = models.Patient(**payload.model_dump())
+    data = payload.model_dump()
+    data["full_name"] = (data["full_name"] or "").strip()
+    data["phone"] = (data["phone"] or "").strip()
+    if not data["full_name"] or not data["phone"]:
+        raise HTTPException(status_code=400, detail="Name and phone number are required")
+    patient = models.Patient(**data)
     db.add(patient)
     db.commit()
     db.refresh(patient)
     return patient
 
 
-@router.get("", response_model=List[schemas.PatientOut])
+@router.get("", response_model=List[schemas.PatientListOut])
 def list_patients(
     search: Optional[str] = Query(None, description="Search by name or phone"),
     skip: int = 0,
@@ -41,10 +47,50 @@ def list_patients(
     current_user: models.User = Depends(get_current_user),
 ):
     q = db.query(models.Patient)
-    if search:
-        like = f"%{search}%"
-        q = q.filter(or_(models.Patient.full_name.ilike(like), models.Patient.phone.ilike(like)))
-    return q.order_by(models.Patient.created_at.desc()).offset(skip).limit(limit).all()
+    if search and search.strip():
+        term = search.strip()
+        like = f"%{term}%"
+        digits = "".join(ch for ch in term if ch.isdigit())
+        conditions = [models.Patient.full_name.ilike(like), models.Patient.phone.ilike(like)]
+        if len(digits) >= 4 and digits != term:
+            # "98400 12345" should still find 9840012345.
+            conditions.append(models.Patient.phone.ilike(f"%{digits}%"))
+        q = q.filter(or_(*conditions))
+    patients = q.order_by(models.Patient.created_at.desc()).offset(max(0, skip)).limit(max(1, min(limit, 200))).all()
+    if not patients:
+        return []
+
+    ids = [p.id for p in patients]
+    now = clinic_now()
+    active = [models.AppointmentStatus.CANCELLED, models.AppointmentStatus.NO_SHOW]
+    last_visits = dict(
+        db.query(models.Appointment.patient_id, func.max(models.Appointment.start_time))
+        .filter(models.Appointment.patient_id.in_(ids), models.Appointment.status.notin_(active),
+                or_(models.Appointment.end_time < now,
+                    models.Appointment.status == models.AppointmentStatus.COMPLETED))
+        .group_by(models.Appointment.patient_id).all()
+    )
+    next_visits = dict(
+        db.query(models.Appointment.patient_id, func.min(models.Appointment.start_time))
+        .filter(models.Appointment.patient_id.in_(ids), models.Appointment.end_time >= now,
+                models.Appointment.status.notin_(active + [models.AppointmentStatus.COMPLETED]))
+        .group_by(models.Appointment.patient_id).all()
+    )
+    balances = dict(
+        db.query(models.Invoice.patient_id, func.sum(models.Invoice.total - models.Invoice.amount_paid))
+        .filter(models.Invoice.patient_id.in_(ids),
+                models.Invoice.status.in_([models.InvoiceStatus.UNPAID, models.InvoiceStatus.PARTIALLY_PAID]))
+        .group_by(models.Invoice.patient_id).all()
+    )
+    return [
+        schemas.PatientListOut(
+            **schemas.PatientOut.model_validate(p).model_dump(),
+            last_visit=last_visits.get(p.id),
+            next_visit=next_visits.get(p.id),
+            balance_due=round(max(0.0, balances.get(p.id) or 0.0), 2),
+        )
+        for p in patients
+    ]
 
 
 @router.get("/{patient_id}", response_model=schemas.PatientOut)
@@ -134,6 +180,9 @@ def patient_timeline(
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
 
+    from app.routers.appointments_router import _with_names
+    from app.routers.billing_router import _out as invoices_out
+
     appointments = (
         db.query(models.Appointment)
         .filter(models.Appointment.patient_id == patient_id)
@@ -152,10 +201,18 @@ def patient_timeline(
         .order_by(models.Invoice.created_at.desc())
         .all()
     )
+    doctors = {
+        u.id: u.name for u in db.query(models.User).filter(models.User.id.in_({n.doctor_id for n in notes}))
+    } if notes else {}
+    note_out = []
+    for n in notes:
+        item = schemas.ClinicalNoteOut.model_validate(n)
+        item.doctor_name = doctors.get(n.doctor_id)
+        note_out.append(item)
     return {
-        "appointments": [schemas.AppointmentOut.model_validate(a) for a in appointments],
-        "clinical_notes": [schemas.ClinicalNoteOut.model_validate(n) for n in notes],
-        "invoices": [schemas.InvoiceOut.model_validate(i) for i in invoices],
+        "appointments": _with_names(db, appointments),
+        "clinical_notes": note_out,
+        "invoices": invoices_out(db, invoices),
     }
 
 

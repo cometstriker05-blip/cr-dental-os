@@ -144,6 +144,12 @@ class PatientOut(BaseModel):
     created_at: UtcDatetime
 
 
+class PatientListOut(PatientOut):
+    last_visit: Optional[datetime] = None       # clinic wall-clock, like appointment times
+    next_visit: Optional[datetime] = None
+    balance_due: float = 0.0
+
+
 # ---------- Appointments ----------
 class AppointmentCreate(BaseModel):
     patient_id: str
@@ -230,6 +236,7 @@ class ClinicalNoteOut(BaseModel):
     note: str
     prescription: Optional[str] = None
     created_at: UtcDatetime
+    doctor_name: Optional[str] = None
 
 
 # ---------- Billing ----------
