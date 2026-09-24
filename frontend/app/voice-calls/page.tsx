@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import StatusBadge from "@/components/StatusBadge";
 import SlideOver from "@/components/SlideOver";
 import Modal from "@/components/Modal";
+import PatientPicker, { type PickedPatient } from "@/components/PatientPicker";
 import { useToast } from "@/components/Toast";
 import { AI_ENABLED } from "@/lib/config";
 import FeatureDisabled from "@/components/FeatureDisabled";
@@ -24,13 +25,13 @@ const PURPOSE_LABELS: Record<string, string> = {
 
 export default function VoiceCallsPage() {
   const [calls, setCalls] = useState<any[]>([]);
-  const [patients, setPatients] = useState<any[]>([]);
+  const [callPatient, setCallPatient] = useState<PickedPatient | null>(null);
   const [filters, setFilters] = useState<{ purpose: string; status: string }>({ purpose: "", status: "" });
   const [selected, setSelected] = useState<any | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [showPlace, setShowPlace] = useState(false);
   const [placing, setPlacing] = useState(false);
-  const [callForm, setCallForm] = useState({ patient_id: "", purpose: "reminder_24h", simulate: true });
+  const [callForm, setCallForm] = useState({ purpose: "reminder_24h", simulate: true });
   const { toast } = useToast();
 
   // Simulated calls are written straight to the log as COMPLETED with a scripted
@@ -53,12 +54,7 @@ export default function VoiceCallsPage() {
       const params: Record<string, string> = {};
       if (filters.purpose) params.purpose = filters.purpose;
       if (filters.status) params.status = filters.status;
-      const [callList, patientList] = await Promise.all([
-        api.listVoiceCalls(params),
-        api.listPatients(),
-      ]);
-      setCalls(callList);
-      setPatients(patientList);
+      setCalls(await api.listVoiceCalls(params));
     } catch (e: any) {
       setError(e.message);
     }
@@ -69,17 +65,14 @@ export default function VoiceCallsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.purpose, filters.status]);
 
-  function patientName(id?: string) {
-    if (!id) return "—";
-    return patients.find((p) => p.id === id)?.full_name || id;
-  }
+  const patientName = (call: any) => call?.patient_name || "—";
 
   async function placeCall(e: React.FormEvent) {
     e.preventDefault();
-    if (!callForm.patient_id) return;
+    if (!callPatient) return;
     setPlacing(true);
     try {
-      const call = await api.placeVoiceCall(callForm);
+      const call = await api.placeVoiceCall({ ...callForm, patient_id: callPatient.id });
       setShowPlace(false);
       if (call.status === "failed") {
         toast(call.error || "Call could not be placed", "error");
@@ -149,7 +142,7 @@ export default function VoiceCallsPage() {
             className="w-full text-left px-5 py-3.5 flex items-center justify-between text-sm hover:bg-paper"
           >
             <div>
-              <p className="text-ink font-medium">{patientName(c.patient_id)}</p>
+              <p className="text-ink font-medium">{patientName(c)}</p>
               <p className="text-muted text-xs">
                 {PURPOSE_LABELS[c.purpose] || c.purpose} · {new Date(c.created_at).toLocaleString()}
                 {c.duration_seconds ? ` · ${c.duration_seconds}s` : ""}
@@ -178,7 +171,7 @@ export default function VoiceCallsPage() {
             )}
             <div>
               <p className="text-muted text-xs mb-1">Patient</p>
-              <p className="text-ink">{patientName(selected.patient_id)}</p>
+              <p className="text-ink">{patientName(selected)}</p>
             </div>
             <div className="flex gap-6">
               <div>
@@ -223,19 +216,8 @@ export default function VoiceCallsPage() {
       <Modal open={showPlace} onClose={() => setShowPlace(false)} title="Place an AI voice call">
         <form onSubmit={placeCall} className="space-y-4">
           <div>
-            <label htmlFor="vc-patient" className="block text-xs font-medium text-ink mb-1">Patient <span className="text-danger">*</span></label>
-            <select
-              id="vc-patient"
-              required
-              value={callForm.patient_id}
-              onChange={(e) => setCallForm({ ...callForm, patient_id: e.target.value })}
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
-            >
-              <option value="">Select patient…</option>
-              {patients.map((p) => (
-                <option key={p.id} value={p.id}>{p.full_name} · {p.phone}</option>
-              ))}
-            </select>
+            <p className="block text-xs font-medium text-ink mb-1">Patient <span className="text-danger">*</span></p>
+            <PatientPicker value={callPatient} onChange={setCallPatient} allowCreate={false} />
           </div>
           <div>
             <label htmlFor="vc-purpose" className="block text-xs font-medium text-ink mb-1">Call purpose</label>
@@ -264,7 +246,7 @@ export default function VoiceCallsPage() {
           </label>
           <button
             type="submit"
-            disabled={!callForm.patient_id || placing}
+            disabled={!callPatient || placing}
             className="btn-glow w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-md hover:bg-primaryDark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
           >
             {placing ? "Placing…" : callForm.simulate ? "Run demo call" : "Place live call"}

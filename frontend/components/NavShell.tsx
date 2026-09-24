@@ -21,15 +21,17 @@ const HIDDEN_HREFS = new Set<string>([
   ...(!INTEGRATIONS_ENABLED ? ["/recalls"] : []),
 ]);
 
-const NAV_GROUPS = [
+type NavItem = { href: string; label: string; adminOnly?: boolean };
+
+const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
   {
     label: "CLINIC",
     items: [
-      { href: "/scribble", label: "✎ Scribble (Diary)" },
       { href: "/appointments", label: "Reservations" },
       { href: "/patients", label: "Patients" },
-      { href: "/lab", label: "Treatments" },
-      { href: "/staff", label: "Staff List", adminOnly: true },
+      { href: "/scribble", label: "✎ Scribble (Diary)" },
+      { href: "/lab", label: "Lab Work" },
+      { href: "/waitlist", label: "Waitlist" },
     ],
   },
   {
@@ -37,28 +39,24 @@ const NAV_GROUPS = [
     items: [
       { href: "/billing", label: "Billing" },
       { href: "/purchases", label: "Purchases" },
+      { href: "/stocks", label: "Stock" },
     ],
   },
   {
-    label: "PHYSICAL ASSET",
-    items: [{ href: "/stocks", label: "Stocks" }],
-  },
-  {
-    label: "OPERATIONS",
+    label: "GROW",
     items: [
-      { href: "/waitlist", label: "Waitlist" },
-      { href: "/crm", label: "Recall & Referrals" },
       { href: "/recalls", label: "Recall Due" },
-      { href: "/hr", label: "Staff HR" },
+      { href: "/crm", label: "Recall & Referrals" },
+      { href: "/voice-calls", label: "AI Voice Calls" },
     ],
   },
   {
-    label: "AI RECEPTIONIST",
-    items: [{ href: "/voice-calls", label: "Voice Calls" }],
-  },
-  {
-    label: "ADMIN",
-    items: [{ href: "/branches", label: "Branches" }],
+    label: "TEAM",
+    items: [
+      { href: "/staff", label: "Staff", adminOnly: true },
+      { href: "/hr", label: "Attendance & Leave" },
+      { href: "/branches", label: "Branches", adminOnly: true },
+    ],
   },
 ];
 
@@ -132,19 +130,6 @@ function SidebarContent({
           }`}
         >
           Dashboard
-        </Link>
-
-        <Link
-          href="/features"
-          onClick={onNavigate}
-          aria-current={pathname === "/features" ? "page" : undefined}
-          className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors border-l-2 ${
-            pathname === "/features"
-              ? "border-accent bg-white/10 text-white font-medium"
-              : "border-transparent text-white/60 hover:bg-white/5 hover:text-white"
-          }`}
-        >
-          ✦ Feature Catalog
         </Link>
 
         {NAV_GROUPS.map((group) => {

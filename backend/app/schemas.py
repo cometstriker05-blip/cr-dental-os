@@ -588,6 +588,8 @@ class LabCaseOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     patient_id: str
+    patient_name: Optional[str] = None
+    doctor_name: Optional[str] = None
     doctor_id: str
     case_type: LabCaseType
     status: LabCaseStatus
@@ -667,6 +669,9 @@ class WaitlistEntryOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     patient_id: str
+    patient_name: Optional[str] = None
+    patient_phone: Optional[str] = None
+    doctor_name: Optional[str] = None
     doctor_id: Optional[str] = None
     preferred_date: Optional[date] = None
     reason: Optional[str] = None
@@ -680,6 +685,8 @@ class RecallCampaignCreate(BaseModel):
     description: Optional[str] = None
     target_criteria: Optional[str] = None
     patient_ids: List[str] = []
+    # Also add every patient not seen in this many months (see /reminders/recall-due).
+    due_months: Optional[int] = Field(default=None, ge=1, le=60)
 
 
 class RecallCampaignOut(BaseModel):
@@ -689,6 +696,8 @@ class RecallCampaignOut(BaseModel):
     description: Optional[str] = None
     target_criteria: Optional[str] = None
     status: RecallCampaignStatus
+    target_count: int = 0
+    contacted_count: int = 0
     created_at: UtcDatetime
 
 
@@ -702,6 +711,7 @@ class ReferralOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     referring_patient_id: Optional[str] = None
+    referring_patient_name: Optional[str] = None
     referred_name: str
     referred_phone: Optional[str] = None
     converted: bool
@@ -760,6 +770,7 @@ class VoiceCallLogOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     patient_id: Optional[str] = None
+    patient_name: Optional[str] = None
     appointment_id: Optional[str] = None
     campaign_target_id: Optional[str] = None
     direction: VoiceCallDirection

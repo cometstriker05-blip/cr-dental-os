@@ -46,7 +46,7 @@ export const FEATURES: Feature[] = [
     keywords: ["records", "chart", "odontogram", "history", "allergies"],
   },
   {
-    title: "Treatments & Lab",
+    title: "Lab Work",
     href: "/lab",
     category: "clinic",
     icon: "🧪",
@@ -91,7 +91,7 @@ export const FEATURES: Feature[] = [
   },
   // Inventory
   {
-    title: "Stocks",
+    title: "Stock",
     href: "/stocks",
     category: "inventory",
     icon: "📦",
@@ -110,7 +110,7 @@ export const FEATURES: Feature[] = [
     keywords: ["team", "doctor", "receptionist", "rbac", "roles"],
   },
   {
-    title: "Staff HR",
+    title: "Attendance & Leave",
     href: "/hr",
     category: "operations",
     icon: "🗓️",

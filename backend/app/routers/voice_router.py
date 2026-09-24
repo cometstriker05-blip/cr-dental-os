@@ -9,6 +9,7 @@ from app.database import get_db
 from app import models, schemas, voice_ai
 from app.auth import get_current_user, require_roles
 from app.clock import clinic_now
+from app.enrich import with_patient_names
 from app.notifications import send_sms, send_whatsapp, NotificationError
 
 router = APIRouter(prefix="/api/voice", tags=["voice"])
@@ -88,7 +89,7 @@ def list_calls(
         q = q.filter(models.VoiceCallLog.created_at >= date_from)
     if date_to:
         q = q.filter(models.VoiceCallLog.created_at <= date_to)
-    return q.order_by(models.VoiceCallLog.created_at.desc()).limit(200).all()
+    return with_patient_names(db, q.order_by(models.VoiceCallLog.created_at.desc()).limit(200).all(), schemas.VoiceCallLogOut)
 
 
 @router.get("/calls/{call_id}", response_model=schemas.VoiceCallLogOut)
