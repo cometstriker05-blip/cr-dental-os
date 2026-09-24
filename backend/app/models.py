@@ -90,6 +90,15 @@ class User(Base):
     branch_id = Column(String, ForeignKey("branches.id"), nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
+    # Account security
+    must_change_password = Column(Boolean, nullable=False, default=False)
+    failed_login_attempts = Column(Integer, nullable=False, default=0)
+    locked_until = Column(DateTime, nullable=True)
+    # Tokens issued before this moment are rejected, so changing a password
+    # signs the account out everywhere else.
+    password_changed_at = Column(DateTime, nullable=True)
+    last_login_at = Column(DateTime, nullable=True)
+
     # If role == DOCTOR
     specialization = Column(String, nullable=True)
 

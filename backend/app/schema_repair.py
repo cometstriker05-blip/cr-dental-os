@@ -36,6 +36,11 @@ _INTEGRATION_PROVIDER_VALUES = [
 _COLUMN_STATEMENTS = [
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS chief_complaint VARCHAR",
     "ALTER TABLE branches ADD COLUMN IF NOT EXISTS is_headquarters BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS must_change_password BOOLEAN NOT NULL DEFAULT false",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS failed_login_attempts INTEGER NOT NULL DEFAULT 0",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS locked_until TIMESTAMP",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS password_changed_at TIMESTAMP",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS last_login_at TIMESTAMP",
 ]
 
 _EXPECTED_TABLES = ["treatment_plans", "treatment_plan_items", "patient_documents"]

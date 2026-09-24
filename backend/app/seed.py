@@ -21,11 +21,12 @@ def run():
         email="admin@dentalclinicos.com",
         hashed_password=hash_password("ChangeMe123!"),
         role=models.UserRole.ADMIN,
+        must_change_password=True,
     )
     db.add(admin)
     db.commit()
     print("Created admin user -> email: admin@dentalclinicos.com | password: ChangeMe123!")
-    print("CHANGE THIS PASSWORD IMMEDIATELY AFTER FIRST LOGIN.")
+    print("You'll be asked to choose a new password on first sign-in.")
 
 
 if __name__ == "__main__":

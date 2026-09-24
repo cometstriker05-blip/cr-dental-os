@@ -27,6 +27,8 @@ class UserOut(BaseModel):
     role: UserRole
     specialization: Optional[str] = None
     is_active: bool
+    must_change_password: bool = False
+    last_login_at: Optional[datetime] = None
 
 
 class Token(BaseModel):
@@ -38,6 +40,37 @@ class Token(BaseModel):
 class LoginRequest(BaseModel):
     email: EmailStr
     password: str
+
+
+class ProfileUpdate(BaseModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    specialization: Optional[str] = None
+
+
+class ChangePasswordRequest(BaseModel):
+    current_password: str
+    new_password: str
+
+
+class ForgotPasswordRequest(BaseModel):
+    email: EmailStr
+
+
+class ResetPasswordRequest(BaseModel):
+    token: str
+    new_password: str
+
+
+class AdminResetPasswordRequest(BaseModel):
+    new_password: str
+
+
+class StaffUpdate(BaseModel):
+    name: Optional[str] = None
+    phone: Optional[str] = None
+    role: Optional[UserRole] = None
+    specialization: Optional[str] = None
 
 
 # ---------- Patients ----------

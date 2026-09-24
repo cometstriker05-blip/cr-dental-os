@@ -1,0 +1,41 @@
+from app import models
+from tests.conftest import login, make_user
+
+
+def test_admin_reset_password_forces_change_and_unlocks(client, db, admin_headers):
+    staff = make_user(db, models.UserRole.RECEPTIONIST, failed_login_attempts=3)
+    res = client.post(f"/api/staff/{staff.id}/reset-password", headers=admin_headers,
+                      json={"new_password": "Temp-reset-1"})
+    assert res.status_code == 200, res.text
+    assert res.json()["must_change_password"] is True
+    login(client, staff.email, "Temp-reset-1")
+
+
+def test_admin_cannot_deactivate_self(client, admin, admin_headers):
+    res = client.patch(f"/api/staff/{admin.id}/deactivate", headers=admin_headers)
+    assert res.status_code == 400
+
+
+def test_deactivate_and_reactivate(client, db, admin_headers):
+    staff = make_user(db, models.UserRole.DOCTOR)
+    assert client.patch(f"/api/staff/{staff.id}/deactivate", headers=admin_headers).status_code == 200
+    assert client.post("/api/auth/login", json={"email": staff.email, "password": "Sm1le-Clinic"}).status_code == 403
+    assert client.patch(f"/api/staff/{staff.id}/reactivate", headers=admin_headers).status_code == 200
+    login(client, staff.email)
+
+
+def test_cannot_demote_last_admin(client, admin, admin_headers):
+    res = client.patch(f"/api/staff/{admin.id}", headers=admin_headers, json={"role": "doctor"})
+    assert res.status_code == 400
+
+
+def test_edit_staff(client, db, admin_headers):
+    staff = make_user(db, models.UserRole.DOCTOR)
+    res = client.patch(f"/api/staff/{staff.id}", headers=admin_headers,
+                       json={"specialization": "Endodontics", "phone": "9000000000"})
+    assert res.status_code == 200
+    assert res.json()["specialization"] == "Endodontics"
+
+
+def test_unknown_staff_404(client, admin_headers):
+    assert client.patch("/api/staff/nope/deactivate", headers=admin_headers).status_code == 404

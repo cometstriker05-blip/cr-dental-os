@@ -9,35 +9,37 @@ PowerShell (Windows):
     cd backend
     venv\\Scripts\\activate
     $env:DATABASE_URL   = "<your production Supabase URL, direct port 5432>"
-    $env:NEW_USER_EMAIL = "crdental007@gmail.com"
+    $env:NEW_USER_EMAIL = "owner@example.com"
     $env:NEW_USER_PASSWORD = "choose-a-strong-password"
-    $env:NEW_USER_NAME  = "CR Dental (Trial)"
+    $env:NEW_USER_NAME  = "Clinic Admin"
     $env:NEW_USER_ROLE  = "admin"
     python -m app.create_user
 
 bash:
-    NEW_USER_EMAIL=crdental007@gmail.com NEW_USER_PASSWORD='...' \\
-    NEW_USER_NAME='CR Dental (Trial)' NEW_USER_ROLE=admin \\
+    NEW_USER_EMAIL=owner@example.com NEW_USER_PASSWORD='...' \\
+    NEW_USER_NAME='Clinic Admin' NEW_USER_ROLE=admin \\
     DATABASE_URL='...' python -m app.create_user
 """
 import os
 
 from app.database import SessionLocal
 from app import models
-from app.auth import hash_password
+from app.auth import hash_password, password_problem, set_password
 
-EMAIL = os.getenv("NEW_USER_EMAIL", "crdental007@gmail.com")
-# Default so there's nothing to think up for the trial — override with
-# NEW_USER_PASSWORD. Change it before the clinic stores real patient data.
-PASSWORD = os.getenv("NEW_USER_PASSWORD", "CRDental@2026")
-NAME = os.getenv("NEW_USER_NAME", "CR Dental (Trial)")
+EMAIL = os.getenv("NEW_USER_EMAIL", "")
+# No default: a password committed to the repo is a password everyone with
+# repo access knows.
+PASSWORD = os.getenv("NEW_USER_PASSWORD", "")
+NAME = os.getenv("NEW_USER_NAME", "Clinic Admin")
 ROLE = os.getenv("NEW_USER_ROLE", "admin")
 
 
 def run() -> None:
-    if not PASSWORD:
-        raise SystemExit("Set NEW_USER_PASSWORD to the password you want for this account.")
-    print(f"Using password: {PASSWORD}  (override with NEW_USER_PASSWORD)")
+    if not EMAIL or not PASSWORD:
+        raise SystemExit("Set NEW_USER_EMAIL and NEW_USER_PASSWORD for this account.")
+    problem = password_problem(PASSWORD)
+    if problem:
+        raise SystemExit(problem)
     try:
         role = models.UserRole(ROLE)
     except ValueError:
@@ -48,7 +50,7 @@ def run() -> None:
     try:
         user = db.query(models.User).filter(models.User.email == EMAIL).first()
         if user:
-            user.hashed_password = hash_password(PASSWORD)
+            set_password(user, PASSWORD)
             user.role = role
             user.is_active = True
             action = "updated existing"
