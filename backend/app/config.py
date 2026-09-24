@@ -1,5 +1,12 @@
-from pydantic_settings import BaseSettings
+from pathlib import Path
+
+from pydantic_settings import BaseSettings, SettingsConfigDict
 from pydantic import field_validator
+
+# backend/.env — resolved relative to this file, not the process's cwd, so
+# `.env` is still found when the app is launched from outside backend/
+# (e.g. `uvicorn app.main:app --app-dir backend` run from the repo root).
+_ENV_FILE = Path(__file__).resolve().parent.parent / ".env"
 
 
 class Settings(BaseSettings):
@@ -25,8 +32,11 @@ class Settings(BaseSettings):
             return v.replace("postgresql://", "postgresql+psycopg://", 1)
         return v
 
-    class Config:
-        env_file = ".env"
+    # Other env vars (CORS_ORIGINS, AUTO_CREATE_SCHEMA, TWILIO_*, VAPI_*, SMTP_*,
+    # CRON_SECRET, ENCRYPTION_KEY) are read directly via os.getenv where used,
+    # not through this Settings model — ignore them here instead of rejecting
+    # the whole .env file for containing keys this model doesn't declare.
+    model_config = SettingsConfigDict(env_file=_ENV_FILE, extra="ignore")
 
 
 settings = Settings()
