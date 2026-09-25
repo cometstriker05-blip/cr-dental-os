@@ -101,7 +101,7 @@ export default function TodayPage() {
   const [busy, setBusy] = useState<string | null>(null);
 
   const load = useCallback(() => {
-    api.dashboardSummary().then(setSummary).catch((e) => setError(e.message));
+    api.dashboardSummary().then((s) => { setSummary(s); setError(null); }).catch((e) => setError(e.message));
   }, []);
 
   useEffect(() => {
@@ -154,7 +154,13 @@ export default function TodayPage() {
         actions={<Button asChild variant="outline"><Link href="/appointments"><CalendarDays size={16} /> Calendar</Link></Button>}
       />
 
-      {error && <p className="text-sm text-danger mb-4 bg-danger/10 border border-danger/20 px-3 py-2 rounded-lg" role="alert">{error}</p>}
+      {error && !summary && (
+        <div className="border border-line rounded-xl bg-surface px-6 py-12 text-center" role="alert">
+          <p className="text-sm font-medium text-ink">Today&apos;s view couldn&apos;t load</p>
+          <p className="text-sm text-muted mt-1">{error}</p>
+          <Button variant="outline" size="sm" className="mt-4" onClick={() => { setError(null); load(); }}>Try again</Button>
+        </div>
+      )}
 
       {!summary && !error ? (
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)}</div>

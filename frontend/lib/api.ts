@@ -91,7 +91,9 @@ export async function throwForResponse(res: Response): Promise<never> {
   } catch {
     /* non-JSON error body */
   }
-  if (res.status === 500) message = "Something went wrong on the server. Please try again.";
+  // 502-504 and a bare 500 from the proxy mean the API itself couldn't be reached.
+  if (res.status >= 502 && res.status <= 504) message = "Can't reach the clinic server right now. Check your connection and try again.";
+  else if (res.status === 500) message = "Something went wrong on the server. Please try again.";
   throw new Error(message);
 }
 
@@ -103,7 +105,20 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   };
   if (token) headers["Authorization"] = `Bearer ${token}`;
 
-  const res = await fetchWithTimeout(`${API_BASE}${path}`, { ...options, headers });
+  // Reads are safe to repeat: ride out a server restart or a network blip
+  // (two quick retries) before showing the desk an error.
+  const isRead = !options.method || options.method.toUpperCase() === "GET";
+  let res: Response | undefined;
+  for (let attempt = 0; ; attempt++) {
+    try {
+      res = await fetchWithTimeout(`${API_BASE}${path}`, { ...options, headers });
+      if (!isRead || attempt >= 2 || ![500, 502, 503, 504].includes(res.status)) break;
+    } catch (err) {
+      if (!isRead || attempt >= 2) throw err;
+    }
+    await new Promise((r) => setTimeout(r, 800 * (attempt + 1)));
+  }
+  res = res as Response;
 
   if (!res.ok) {
     // A 401 on an authenticated call means the session expired or was revoked
