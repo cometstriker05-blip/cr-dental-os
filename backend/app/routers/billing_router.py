@@ -118,6 +118,7 @@ def create_invoice(
             invoice_number=_generate_invoice_number(db),
             patient_id=payload.patient_id,
             appointment_id=payload.appointment_id,
+            branch_id=patient.branch_id,  # so each branch's collections add up
             status=models.InvoiceStatus.UNPAID,
             discount=round(payload.discount, 2),
             notes=(payload.notes or "").strip() or None,

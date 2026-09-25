@@ -62,6 +62,40 @@ export default function BookingModal({
   const [notes, setNotes] = useState("");
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
+  const [dayAppts, setDayAppts] = useState<any[]>([]);
+
+  // The chosen doctor's bookings that day, so taken times are marked in the list
+  // instead of the desk finding out on submit.
+  useEffect(() => {
+    if (!open || !doctorId || !date) { setDayAppts([]); return; }
+    const [y, m, d] = date.split("-").map(Number);
+    const next = dateKey(new Date(y, m - 1, d + 1));
+    let live = true;
+    api.listAppointments({ doctor_id: doctorId, date_from: `${date}T00:00:00`, date_to: `${next}T00:00:00` })
+      .then((rows: any[]) => { if (live) setDayAppts(rows.filter((a) => !["cancelled", "no_show"].includes(a.status) && a.id !== editing?.id)); })
+      .catch(() => live && setDayAppts([]));
+    return () => { live = false; };
+  }, [open, doctorId, date, editing?.id]);
+
+  const busyUntil = useMemo(() => {
+    // For each time option: the patient already booked across it, if any.
+    const map: Record<string, string> = {};
+    const toMin = (iso: string) => { const x = new Date(iso); return x.getHours() * 60 + x.getMinutes(); };
+    for (const t of TIMES) {
+      const [h, m] = t.split(":").map(Number);
+      const start = h * 60 + m;
+      const clash = dayAppts.find((a) => start < toMin(a.end_time) && start + duration > toMin(a.start_time));
+      if (clash) map[t] = clash.patient_name || "booked";
+    }
+    return map;
+  }, [dayAppts, duration]);
+
+  // If the suggested time is taken, move to the doctor's next free slot.
+  useEffect(() => {
+    if (!busyUntil[time]) return;
+    const free = TIMES.find((t) => t > time && !busyUntil[t]) || TIMES.find((t) => !busyUntil[t]);
+    if (free) setTime(free);
+  }, [busyUntil]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useEffect(() => {
     if (!open) return;
@@ -172,7 +206,11 @@ export default function BookingModal({
               onChange={(e) => setTime(e.target.value)}
               className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink"
             >
-              {TIMES.map((t) => <option key={t} value={t}>{timeLabel(t)}</option>)}
+              {TIMES.map((t) => (
+                <option key={t} value={t} disabled={!!busyUntil[t] && t !== time}>
+                  {timeLabel(t)}{busyUntil[t] ? ` \u00b7 busy (${busyUntil[t]})` : ""}
+                </option>
+              ))}
             </select>
           </div>
         </div>

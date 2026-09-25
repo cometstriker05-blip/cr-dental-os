@@ -16,6 +16,7 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/Toast";
 import { printPrescription, printInvoice } from "@/lib/print";
+import { feeFor, feeNames } from "@/lib/clinic";
 import { INTEGRATIONS_ENABLED } from "@/lib/config";
 import { ageFrom, dayLabel, formatDate, formatDateTime, formatINR, formatTime, phoneForLinks, titleCase } from "@/lib/format";
 
@@ -219,7 +220,11 @@ export default function PatientDetailPage() {
 
   async function setPlanStatus(planId: string, status: string) {
     setPlans((prev) => prev.map((pl) => (pl.id === planId ? { ...pl, status } : pl)));
-    try { await api.updateTreatmentPlan(planId, { status }); } catch (e: any) { toast(e.message, "error"); loadExtras(); }
+    try {
+      // Accepting a plan also accepts its proposed items server-side; take the returned plan.
+      const saved = await api.updateTreatmentPlan(planId, { status });
+      setPlans((prev) => prev.map((pl) => (pl.id === planId ? saved : pl)));
+    } catch (e: any) { toast(e.message, "error"); loadExtras(); }
   }
 
   async function addItemToPlan(planId: string) {
@@ -465,6 +470,7 @@ export default function PatientDetailPage() {
 
       {tab === "Treatment plans" && (
         <div className="space-y-5">
+          <datalist id="plan-procedures">{feeNames().map((n) => <option key={n} value={n} />)}</datalist>
           <div className="flex items-center justify-between gap-3">
             <p className="text-sm text-muted">Estimates for multi-visit treatment. Accept the plan, then bill it in one step.</p>
             <Button size="sm" onClick={() => setShowPlanForm(true)}><Plus size={15} /> New plan</Button>
@@ -506,7 +512,8 @@ export default function PatientDetailPage() {
                 {!pl.invoice_id && (
                   <div className="flex flex-wrap items-end gap-2 mt-3">
                     <input placeholder="Add procedure…" aria-label="Procedure" value={ni.description}
-                      onChange={(e) => setNewItem({ ...newItem, [pl.id]: { ...ni, description: e.target.value } })}
+                      onChange={(e) => setNewItem({ ...newItem, [pl.id]: { ...ni, description: e.target.value, cost: ni.cost || String(feeFor(e.target.value) ?? "") } })}
+                      list="plan-procedures"
                       className="flex-1 min-w-[140px] border border-line rounded-md px-2 py-1.5 text-xs bg-surface text-ink" />
                     <input placeholder="Tooth" aria-label="Tooth" inputMode="numeric" value={ni.tooth_number}
                       onChange={(e) => setNewItem({ ...newItem, [pl.id]: { ...ni, tooth_number: e.target.value } })}
@@ -699,6 +706,7 @@ export default function PatientDetailPage() {
       {/* Plan */}
       <Modal open={showPlanForm} onClose={() => setShowPlanForm(false)} title="New treatment plan" wide>
         <form onSubmit={savePlan} className="space-y-3">
+          <datalist id="plan-procedures">{feeNames().map((n) => <option key={n} value={n} />)}</datalist>
           <div>
             <Label htmlFor="plan-title">Plan title</Label>
             <input id="plan-title" required autoFocus placeholder="e.g. Implant + crown, lower left" value={planForm.title}
@@ -710,7 +718,8 @@ export default function PatientDetailPage() {
           {planForm.items.map((it, idx) => (
             <div key={idx} className="grid grid-cols-2 sm:grid-cols-6 gap-2">
               <input placeholder="Procedure" aria-label="Procedure" value={it.description}
-                onChange={(e) => setPlanForm({ ...planForm, items: planForm.items.map((x, i) => (i === idx ? { ...x, description: e.target.value } : x)) })}
+                onChange={(e) => setPlanForm({ ...planForm, items: planForm.items.map((x, i) => (i === idx ? { ...x, description: e.target.value, cost: x.cost || String(feeFor(e.target.value) ?? "") } : x)) })}
+                list="plan-procedures"
                 className="col-span-2 sm:col-span-3 w-full min-w-0 border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink" />
               <input placeholder="Tooth" aria-label="Tooth" inputMode="numeric" value={it.tooth_number}
                 onChange={(e) => setPlanForm({ ...planForm, items: planForm.items.map((x, i) => (i === idx ? { ...x, tooth_number: e.target.value } : x)) })}

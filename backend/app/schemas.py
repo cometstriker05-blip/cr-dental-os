@@ -94,6 +94,11 @@ class StaffUpdate(BaseModel):
     registration_number: Optional[str] = None
 
 
+class FeeItem(BaseModel):
+    name: str = Field(min_length=1, max_length=120)
+    price: float = Field(ge=0)
+
+
 class ClinicProfileBase(BaseModel):
     clinic_name: str = "CR Dental Care"
     tagline: Optional[str] = None
@@ -106,6 +111,7 @@ class ClinicProfileBase(BaseModel):
     invoice_footer: Optional[str] = None
     prescription_footer: Optional[str] = None
     working_hours: Optional[str] = None
+    fee_schedule: Optional[List[FeeItem]] = None
 
 
 class ClinicProfileOut(ClinicProfileBase):
@@ -130,6 +136,7 @@ class PatientCreate(BaseModel):
     insurance_policy_number: Optional[str] = None
     family_group_id: Optional[str] = None
     language_preference: Optional[str] = None
+    branch_id: Optional[str] = None
 
 
 class PatientUpdate(BaseModel):
@@ -147,6 +154,7 @@ class PatientUpdate(BaseModel):
     insurance_provider: Optional[str] = None
     insurance_policy_number: Optional[str] = None
     language_preference: Optional[str] = None
+    branch_id: Optional[str] = None
 
 
 class PatientOut(BaseModel):
@@ -167,6 +175,7 @@ class PatientOut(BaseModel):
     insurance_policy_number: Optional[str] = None
     family_group_id: Optional[str] = None
     language_preference: Optional[str] = None
+    branch_id: Optional[str] = None
     no_show_risk_score: Optional[float] = None
     created_at: UtcDatetime
 
@@ -222,6 +231,9 @@ class AppointmentDetailOut(AppointmentOut):
     doctor_name: Optional[str] = None
     confirmed_at: Optional[UtcDatetime] = None
     checked_in_at: Optional[UtcDatetime] = None
+    # Set once a completed visit has been billed, so the desk isn't offered "Bill" twice.
+    invoice_id: Optional[str] = None
+    invoice_status: Optional[str] = None
 
 
 # ---------- Dental Chart ----------

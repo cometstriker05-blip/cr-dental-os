@@ -163,6 +163,7 @@ def convert_to_invoice(
     invoice = models.Invoice(
         invoice_number=_generate_invoice_number(db),
         patient_id=plan.patient_id,
+        branch_id=db.query(models.Patient.branch_id).filter(models.Patient.id == plan.patient_id).scalar(),
         status=models.InvoiceStatus.UNPAID,
         notes=f"From treatment plan: {plan.title}",
         created_by=current_user.id,

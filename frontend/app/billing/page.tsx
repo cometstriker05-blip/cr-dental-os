@@ -17,7 +17,7 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/Toast";
 import { printInvoice, PAYMENT_METHODS } from "@/lib/print";
 import { formatDate, formatINR, phoneForLinks } from "@/lib/format";
-import { getClinic } from "@/lib/clinic";
+import { feeFor, feeNames, getClinic } from "@/lib/clinic";
 import Segmented from "@/components/Segmented";
 
 type Line = { description: string; quantity: number; unit_price: string; tax_percent: string };
@@ -129,7 +129,7 @@ function BillingInner() {
     if (aid) {
       setAppointmentId(aid);
       api.getAppointment(aid).then((a) => {
-        if (a.reason) setLines([{ ...EMPTY_LINE, description: a.reason }]);
+        if (a.reason) setLines([{ ...EMPTY_LINE, description: a.reason, unit_price: String(feeFor(a.reason) ?? "") }]);
       }).catch(() => {});
     }
     router.replace("/billing");
@@ -156,7 +156,16 @@ function BillingInner() {
   }, [lines, discount]);
 
   function updateLine(i: number, patch: Partial<Line>) {
-    setLines((prev) => prev.map((l, idx) => (idx === i ? { ...l, ...patch } : l)));
+    setLines((prev) => prev.map((l, idx) => {
+      if (idx !== i) return l;
+      const next = { ...l, ...patch };
+      // Picking a treatment from the fee list fills its usual price, unless one was typed.
+      if (patch.description !== undefined && !l.unit_price) {
+        const fee = feeFor(patch.description);
+        if (fee != null) next.unit_price = String(fee);
+      }
+      return next;
+    }));
   }
 
   async function createInvoice(e: React.FormEvent) {
@@ -445,7 +454,7 @@ function BillingInner() {
 
           <div>
             <Label>Treatments &amp; services</Label>
-            <datalist id="procedures">{REASONS.map((r) => <option key={r} value={r} />)}</datalist>
+            <datalist id="procedures">{Array.from(new Set([...feeNames(), ...REASONS])).map((r) => <option key={r} value={r} />)}</datalist>
             <div className="space-y-2">
               <div className="hidden sm:grid grid-cols-[1fr_4rem_7rem_5rem_1.5rem] gap-2 text-xs text-muted px-1">
                 <span>Description</span><span>Qty</span><span>Price (₹)</span><span>GST %</span><span />

@@ -58,6 +58,77 @@ function SettingsSection({ title, blurb, children }: { title: string; blurb?: Re
   );
 }
 
+function FeeScheduleSection({ canEdit }: { canEdit: boolean }) {
+  const { toast } = useToast();
+  const [rows, setRows] = useState<{ name: string; price: string }[] | null>(null);
+  const [saving, setSaving] = useState(false);
+  const COMMON = ["Consultation", "Scaling & polishing", "Filling", "Root canal", "Extraction", "Crown / bridge", "Implant", "Denture", "Braces / aligners", "IOPA X-ray", "OPG X-ray"];
+
+  useEffect(() => {
+    api.getClinicProfile().then((p) => setRows((p.fee_schedule || []).map((f: any) => ({ name: f.name, price: String(f.price) })))).catch(() => setRows([]));
+  }, []);
+
+  async function save() {
+    if (!rows) return;
+    setSaving(true);
+    try {
+      const fee_schedule = rows.filter((r) => r.name.trim() && r.price !== "").map((r) => ({ name: r.name.trim(), price: Number(r.price) || 0 }));
+      const saved = await api.saveClinicProfile({ fee_schedule });
+      setClinic(saved);
+      setRows((saved.fee_schedule || []).map((f: any) => ({ name: f.name, price: String(f.price) })));
+      toast("Fees saved. New invoices use them straight away", "success");
+    } catch (err: any) {
+      toast(err.message, "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  const field = "border rounded-md px-3 h-9 text-sm bg-surface text-ink disabled:opacity-60";
+  return (
+    <SettingsSection title="Fees" blurb="Your usual price for each treatment. Choosing one on an invoice or a treatment plan fills the price in; it can still be changed.">
+      {rows === null ? <div className="skeleton h-24 rounded-lg max-w-2xl" /> : (
+        <div className="max-w-2xl">
+          {rows.length === 0 && (
+            <div className="border border-dashed border-line rounded-lg px-4 py-6 text-center">
+              <p className="text-sm text-muted">No fees yet.</p>
+              {canEdit && (
+                <Button variant="outline" size="sm" className="mt-3"
+                  onClick={() => setRows(COMMON.map((name) => ({ name, price: "" })))}>Start with common treatments</Button>
+              )}
+            </div>
+          )}
+          {rows.length > 0 && (
+            <div className="border border-line rounded-lg divide-y divide-line">
+              <div className="grid grid-cols-[1fr_9rem_2rem] gap-2 px-3 h-8 items-center text-xs font-medium text-muted bg-paper/50 rounded-t-lg">
+                <span>Treatment</span><span>Price (₹)</span><span />
+              </div>
+              {rows.map((r, i) => (
+                <div key={i} className="grid grid-cols-[1fr_9rem_2rem] gap-2 px-3 py-1.5 items-center">
+                  <input aria-label="Treatment" value={r.name} disabled={!canEdit} placeholder="Treatment name"
+                    onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))} className={`${field} border-transparent hover:border-line`} />
+                  <input aria-label="Price" type="number" min={0} step="1" value={r.price} disabled={!canEdit} placeholder="0"
+                    onChange={(e) => setRows(rows.map((x, j) => (j === i ? { ...x, price: e.target.value } : x)))} className={`${field} tabular-nums text-right`} />
+                  {canEdit && (
+                    <button type="button" aria-label={`Remove ${r.name || "row"}`} onClick={() => setRows(rows.filter((_, j) => j !== i))}
+                      className="h-8 w-8 inline-flex items-center justify-center rounded-md text-faint hover:text-danger hover:bg-danger/[0.06]">×</button>
+                  )}
+                </div>
+              ))}
+            </div>
+          )}
+          {canEdit && (
+            <div className="flex items-center gap-3 mt-3">
+              <Button variant="outline" size="sm" onClick={() => setRows([...(rows || []), { name: "", price: "" }])}>Add treatment</Button>
+              <Button size="sm" onClick={save} disabled={saving}>{saving ? "Saving…" : "Save fees"}</Button>
+            </div>
+          )}
+        </div>
+      )}
+    </SettingsSection>
+  );
+}
+
 function ClinicProfileCard({ canEdit }: { canEdit: boolean }) {
   const { toast } = useToast();
   const [form, setForm] = useState<Record<string, string>>({});
@@ -502,6 +573,7 @@ export default function SettingsPage() {
       <PageHeader title="Settings" />
 
       <ClinicProfileCard canEdit={me?.role === "admin"} />
+      <FeeScheduleSection canEdit={me?.role === "admin"} />
 
       <SettingsSection title="Connected services" blurb="Email, SMS, WhatsApp and AI providers. Changes apply straight away.">
       {error && !error.includes("permission") && <p className="text-sm text-danger mb-4">{error}</p>}

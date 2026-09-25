@@ -47,6 +47,7 @@ _COLUMN_STATEMENTS = [
     "ALTER TABLE payments ADD COLUMN IF NOT EXISTS recorded_by VARCHAR",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS qualification VARCHAR",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS registration_number VARCHAR",
+    "ALTER TABLE clinic_profile ADD COLUMN IF NOT EXISTS fee_schedule JSON",
 ]
 
 _EXPECTED_TABLES = ["treatment_plans", "treatment_plan_items", "patient_documents", "clinic_profile"]

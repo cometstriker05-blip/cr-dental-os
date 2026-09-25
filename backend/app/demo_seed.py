@@ -4,6 +4,7 @@ screenshots. Never run this against a live clinic's database.
 
     python -m app.demo_seed            # refuses if any patients exist
     python -m app.demo_seed --force    # adds demo data anyway (dev only)
+    python -m app.demo_seed --today    # before a demo: make today look like a live clinic day
 
 Demo staff sign in with password Demo-2026 (e.g. anitha@demo.crdental.in).
 Deterministic (seeded RNG) so every demo looks the same.
@@ -29,6 +30,14 @@ DOCTORS = [
 FIRST = ["Priya", "Lakshmi", "Arun", "Karthik", "Divya", "Suresh", "Meena", "Vignesh", "Anjali", "Ramesh", "Kavya",
          "Senthil", "Deepa", "Ganesh", "Revathi", "Harish", "Nandhini", "Prakash", "Swathi", "Balaji", "Janani",
          "Murali", "Sangeetha", "Ashwin", "Keerthana", "Rajesh", "Pooja", "Vinoth", "Aishwarya", "Srinivasan"]
+FEMALE = {"Priya", "Lakshmi", "Divya", "Meena", "Anjali", "Kavya", "Deepa", "Revathi", "Nandhini", "Swathi", "Janani",
+          "Sangeetha", "Keerthana", "Pooja", "Aishwarya"}
+
+
+def gender_for(first: str) -> str:
+    return "Female" if first in FEMALE else "Male"
+
+
 LAST = ["Narayanan", "Krishnan", "Ramasamy", "Iyer", "Subramaniam", "Venkatesh", "Raghavan", "Pillai", "Murugan",
         "Sundaram", "Chandrasekar", "Balakrishnan", "Gopal", "Rajan", "Srinivasan", "Natarajan"]
 AREAS = ["Valasaravakkam", "Alapakkam", "Nolambur", "Porur", "Mogappair", "Anna Nagar", "Virugambakkam",
@@ -83,7 +92,7 @@ def run(force: bool = False):
             created = now - timedelta(days=rng.randint(0, 400))
             p = models.Patient(
                 full_name=f"{first} {last}", phone=f"9{rng.randint(100000000, 999999999)}",
-                date_of_birth=dob, gender=rng.choice(["Male", "Female"]),
+                date_of_birth=dob, gender=gender_for(first),
                 address=f"{rng.choice(AREAS)}, Chennai", chief_complaint=rng.choice(COMPLAINTS),
                 allergies=rng.choice(ALLERGIES), medical_history=rng.choice(CONDITIONS),
                 language_preference=rng.choice(["en", "ta", "ta", "en"]),
@@ -227,8 +236,9 @@ def top_up():
         add_vendors_and_stock(db)
         dormant = []
         for i in range(12):
-            p = models.Patient(full_name=f"{rng.choice(FIRST)} {rng.choice(LAST)}", phone=f"9{rng.randint(100000000, 999999999)}",
-                               gender=rng.choice(["Male", "Female"]), address=f"{rng.choice(AREAS)}, Chennai",
+            first = rng.choice(FIRST)
+            p = models.Patient(full_name=f"{first} {rng.choice(LAST)}", phone=f"9{rng.randint(100000000, 999999999)}",
+                               gender=gender_for(first), address=f"{rng.choice(AREAS)}, Chennai",
                                date_of_birth=date(rng.randint(1960, 2005), rng.randint(1, 12), rng.randint(1, 28)))
             db.add(p)
             dormant.append(p)
@@ -241,7 +251,7 @@ def top_up():
 
 def _bill(db, patient, appt, reason, price, when_utc, paid_share):
     inv = models.Invoice(invoice_number=_generate_invoice_number(db), patient_id=patient.id, appointment_id=appt.id,
-                         status=models.InvoiceStatus.UNPAID, created_at=when_utc)
+                         branch_id=patient.branch_id, status=models.InvoiceStatus.UNPAID, created_at=when_utc)
     inv.items.append(models.InvoiceItem(description=reason, quantity=1, unit_price=price, tax_percent=0))
     db.add(inv)
     db.flush()
@@ -254,8 +264,98 @@ def _bill(db, patient, appt, reason, price, when_utc, paid_share):
         _recalc_invoice(inv)
 
 
+NEAR_ALAPAKKAM = {"Alapakkam", "Valasaravakkam", "Porur", "Virugambakkam", "K.K. Nagar", "Vadapalani", "Ashok Nagar"}
+
+
+def refresh_today():
+    """Makes the demo look like a working day *right now*, whenever it is shown:
+    earlier visits done and billed, one patient in the chair, one waiting, the
+    rest of the day booked. Also fixes names/genders and sets up both branches.
+    Only touches demo data (demo doctors' appointments, demo patients)."""
+    db = SessionLocal()
+    try:
+        now = clinic_now()
+        today = now.date()
+        doctors = db.query(models.User).filter(models.User.email.like("%@demo.crdental.in"),
+                                               models.User.role == models.UserRole.DOCTOR).order_by(models.User.name).all()
+        if not doctors:
+            raise SystemExit("No demo doctors found. Run python -m app.demo_seed first.")
+
+        # Genders that match the names.
+        for p in db.query(models.Patient).all():
+            first = (p.full_name or "").split(" ")[0]
+            if first in FIRST:
+                p.gender = gender_for(first)
+
+        # The clinic's two locations, with patients assigned by where they live.
+        branches = {b.name: b for b in db.query(models.Branch).all()}
+        for name, addr, hq in [("Alapakkam", "Alapakkam Main Road, Chennai 600116", True), ("Nolambur", "Nolambur, Chennai 600095", False)]:
+            if name not in branches:
+                b = models.Branch(name=name, address=addr, phone="+91 98416 30787", is_headquarters=hq, is_active=True)
+                db.add(b)
+                branches[name] = b
+        db.flush()
+        for p in db.query(models.Patient).filter(models.Patient.branch_id.is_(None)).all():
+            area = (p.address or "").split(",")[0].strip()
+            p.branch_id = branches["Alapakkam" if area in NEAR_ALAPAKKAM else "Nolambur"].id
+        db.flush()
+        # Earlier invoices take their patient's branch, so branch collections add up.
+        for inv in db.query(models.Invoice).filter(models.Invoice.branch_id.is_(None)).all():
+            inv.branch_id = db.query(models.Patient.branch_id).filter(models.Patient.id == inv.patient_id).scalar()
+        for i, d in enumerate(doctors):
+            if not d.branch_id:
+                d.branch_id = branches["Alapakkam" if i % 2 == 0 else "Nolambur"].id
+
+        # Rebuild today's demo schedule around the current time.
+        start_of_day = datetime.combine(today, time(0, 0))
+        doctor_ids = [d.id for d in doctors]
+        old = db.query(models.Appointment).filter(models.Appointment.doctor_id.in_(doctor_ids),
+                                                  models.Appointment.start_time >= start_of_day,
+                                                  models.Appointment.start_time < start_of_day + timedelta(days=1)).all()
+        for a in old:
+            billed = db.query(models.Invoice).filter(models.Invoice.appointment_id == a.id).first()
+            if billed:
+                continue
+            db.query(models.CallSchedule).filter(models.CallSchedule.appointment_id == a.id).delete(synchronize_session=False)
+            db.query(models.ClinicalNote).filter(models.ClinicalNote.appointment_id == a.id).delete(synchronize_session=False)
+            db.delete(a)
+        db.flush()
+
+        patients = db.query(models.Patient).filter(models.Patient.full_name.notlike("ZZTEST%")).all()
+        rng.shuffle(patients)
+        # Spread across the clinic's two sessions, 10am-1pm and 5pm-9pm.
+        times = [(10, 0), (10, 30), (11, 0), (11, 45), (12, 15), (17, 0), (17, 30), (18, 0), (18, 45), (19, 15), (19, 45), (20, 15)]
+        # Keep the "now" story coherent even outside clinic hours.
+        waiting_given = False
+        for i, (h, m) in enumerate(times):
+            p, doc = patients[i], doctors[i % len(doctors)]
+            reason, mins, price = rng.choice(TREATMENTS)
+            start = datetime.combine(today, time(h, m))
+            end = start + timedelta(minutes=min(mins, 45))
+            if end <= now:
+                status = models.AppointmentStatus.COMPLETED if i % 7 else models.AppointmentStatus.NO_SHOW
+            elif start <= now:
+                status = models.AppointmentStatus.IN_PROGRESS
+            elif not waiting_given and start - now < timedelta(minutes=45):
+                status, waiting_given = models.AppointmentStatus.CHECKED_IN, True
+            else:
+                status = models.AppointmentStatus.CONFIRMED if i % 3 == 0 else models.AppointmentStatus.SCHEDULED
+            appt = models.Appointment(patient_id=p.id, doctor_id=doc.id, start_time=start, end_time=end, reason=reason, status=status,
+                                      checked_in_at=clinic_to_utc(start - timedelta(minutes=10)) if status != models.AppointmentStatus.SCHEDULED else None)
+            db.add(appt)
+            db.flush()
+            if status == models.AppointmentStatus.COMPLETED and price:
+                _bill(db, p, appt, reason, price, clinic_to_utc(end), 1.0 if i % 4 else 0.5)
+        db.commit()
+        print(f"Demo refreshed for {today:%d %b %Y}: {len(times)} visits today around {now:%I:%M %p}, two branches, genders fixed.")
+    finally:
+        db.close()
+
+
 if __name__ == "__main__":
     if "--top-up" in sys.argv:
         top_up()
+    elif "--today" in sys.argv:
+        refresh_today()
     else:
         run(force="--force" in sys.argv)

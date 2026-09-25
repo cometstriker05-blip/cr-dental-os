@@ -113,9 +113,15 @@ def _with_names(db: Session, appts: List[models.Appointment], patients=None, doc
         doctors = {
             u.id: u.name for u in db.query(models.User.id, models.User.name).filter(models.User.id.in_({a.doctor_id for a in appts}))
         } if appts else {}
+    done_ids = [a.id for a in appts if a.status == models.AppointmentStatus.COMPLETED]
+    invoices = {
+        row.appointment_id: row for row in db.query(models.Invoice.appointment_id, models.Invoice.id, models.Invoice.status)
+        .filter(models.Invoice.appointment_id.in_(done_ids))
+    } if done_ids else {}
     out = []
     for a in appts:
         p = patients.get(a.patient_id)
+        inv = invoices.get(a.id)
         out.append(schemas.AppointmentDetailOut(
             **schemas.AppointmentOut.model_validate(a).model_dump(),
             patient_name=p.full_name if p else None,
@@ -124,6 +130,8 @@ def _with_names(db: Session, appts: List[models.Appointment], patients=None, doc
             doctor_name=doctors.get(a.doctor_id),
             confirmed_at=a.confirmed_at,
             checked_in_at=a.checked_in_at,
+            invoice_id=inv.id if inv else None,
+            invoice_status=(inv.status.value if hasattr(inv.status, "value") else inv.status) if inv else None,
         ))
     return out
 

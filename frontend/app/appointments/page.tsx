@@ -311,7 +311,7 @@ function AppointmentsInner() {
                         const top = minutesFromDayStart(a.start_time);
                         if (top < 0 || top >= (DAY_END - DAY_START) * 60) return null;
                         const mins = Math.max(15, (new Date(a.end_time).getTime() - new Date(a.start_time).getTime()) / 60000);
-                        const compact = mins < 30;
+                        const compact = mins < 45; // too short for two lines: name, time and treatment share one
                         return (
                           <button
                             key={a.id}
@@ -322,6 +322,7 @@ function AppointmentsInner() {
                             <p className="truncate text-xs leading-[1.1rem]">
                               <span className="font-semibold">{a.patient_name || "Patient"}</span>
                               <span className="opacity-60 tabular-nums"> {formatTime(a.start_time)}</span>
+                              {compact && a.reason && <span className="opacity-60"> {"·"} {a.reason}</span>}
                               {a.no_show_risk_score > 0.6 && <span title="High no-show risk" className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-danger align-middle" />}
                             </p>
                             {!compact && <p className="text-xs opacity-65 truncate leading-4">{a.reason || "Appointment"}</p>}
@@ -407,6 +408,10 @@ function AppointmentsInner() {
           selected && NEXT_STEP[selected.status] ? (
             <Button className="flex-1" onClick={() => setStatus(selected, NEXT_STEP[selected.status]!.status)}>
               {NEXT_STEP[selected.status]!.label}
+            </Button>
+          ) : selected?.status === "completed" && selected.invoice_id ? (
+            <Button asChild variant="outline" className="flex-1">
+              <Link href={`/billing?invoice=${selected.invoice_id}`}>{selected.invoice_status === "paid" ? "View paid invoice" : "View invoice and take payment"}</Link>
             </Button>
           ) : selected?.status === "completed" ? (
             <Button asChild className="flex-1">

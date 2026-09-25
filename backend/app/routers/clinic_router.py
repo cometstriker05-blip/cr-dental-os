@@ -42,7 +42,16 @@ def update_profile(
     current_user: models.User = Depends(require_roles(models.UserRole.ADMIN)),
 ):
     profile = get_profile(db)
-    for key, value in payload.model_dump().items():
+    # Only the fields sent are changed: the letterhead form and the fee list save separately.
+    for key, value in payload.model_dump(exclude_unset=True).items():
+        if key == "fee_schedule" and value is not None:
+            seen, fees = set(), []
+            for item in value:
+                name = item["name"].strip()
+                if name and name.lower() not in seen:
+                    seen.add(name.lower())
+                    fees.append({"name": name, "price": round(float(item["price"]), 2)})
+            value = fees
         setattr(profile, key, value.strip() if isinstance(value, str) else value)
     if not profile.clinic_name:
         profile.clinic_name = DEFAULTS["clinic_name"]

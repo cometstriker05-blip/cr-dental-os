@@ -825,5 +825,8 @@ class ClinicProfile(Base):
     invoice_footer = Column(Text, nullable=True)
     prescription_footer = Column(Text, nullable=True)  # e.g. general post-treatment advice
     working_hours = Column(String, nullable=True)
+    # The clinic's price list: [{"name": "Root canal", "price": 6500}, ...]. Fills
+    # prices on invoices and treatment plans so the desk doesn't retype them.
+    fee_schedule = Column(JSON, nullable=True)
     updated_by = Column(String, ForeignKey("users.id"), nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

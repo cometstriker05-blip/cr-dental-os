@@ -204,8 +204,13 @@ export default function TodayPage() {
                             <Button size="sm" variant={a.status === "checked_in" || a.status === "in_progress" ? "default" : "outline"} disabled={busy === a.id} onClick={() => advance(a)}>
                               {step.label}
                             </Button>
+                          ) : a.status === "completed" && a.invoice_id ? (
+                            <Link href={`/billing?invoice=${a.invoice_id}`}
+                              className={`text-[13px] hover:underline underline-offset-2 ${a.invoice_status === "paid" ? "text-muted" : "text-warning font-medium"}`}>
+                              {a.invoice_status === "paid" ? "Paid" : "Payment due"}
+                            </Link>
                           ) : a.status === "completed" && canBill ? (
-                            <Button asChild size="sm" variant="ghost">
+                            <Button asChild size="sm" variant="outline">
                               <Link href={`/billing?new=1&patient=${a.patient_id}&appointment=${a.id}`}><ReceiptIndianRupee size={15} /> Bill</Link>
                             </Button>
                           ) : null}

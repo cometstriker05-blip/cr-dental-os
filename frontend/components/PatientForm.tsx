@@ -23,7 +23,7 @@ const LANGUAGES = [["en", "English"], ["ta", "Tamil"], ["hi", "Hindi"], ["te", "
 const FIELDS = [
   "full_name", "phone", "email", "date_of_birth", "gender", "address", "chief_complaint",
   "allergies", "medical_history", "current_medications", "dental_history",
-  "insurance_provider", "insurance_policy_number", "language_preference",
+  "insurance_provider", "insurance_policy_number", "language_preference", "branch_id",
 ] as const;
 type Form = Record<(typeof FIELDS)[number], string>;
 
@@ -44,7 +44,7 @@ function listHas(text: string, item: string) {
   return text.split(",").some((s) => s.trim().toLowerCase() === item.toLowerCase());
 }
 
-const input = "w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-clinical/30";
+const input = "w-full border rounded-md px-3 h-9 text-sm bg-surface text-ink";
 
 /** Registration (no `patient`) and full edit (with `patient`). */
 export default function PatientForm({
@@ -60,8 +60,22 @@ export default function PatientForm({
   const [duplicates, setDuplicates] = useState<any[]>([]);
   const [saving, setSaving] = useState(false);
   const [error, setError] = useState<string | null>(null);
+  const [branches, setBranches] = useState<any[]>([]);
 
   const set = (k: keyof Form, v: string) => setForm((f) => ({ ...f, [k]: v }));
+
+  // Clinics with more than one location file each patient under a branch;
+  // new patients default to the main clinic.
+  useEffect(() => {
+    api.listBranches().then((rows) => {
+      const active = rows.filter((b: any) => b.is_active);
+      setBranches(active);
+      if (!patient && active.length) {
+        const main = active.find((b: any) => b.is_headquarters) || active[0];
+        setForm((f) => (f.branch_id ? f : { ...f, branch_id: main.id }));
+      }
+    }).catch(() => setBranches([]));
+  }, [patient]);
 
   // Warn (don't block — families often share one number) when the phone is already on file.
   useEffect(() => {
@@ -118,6 +132,14 @@ export default function PatientForm({
             {GENDERS.map((g) => <option key={g}>{g}</option>)}
           </select>
         </div>
+        {branches.length > 1 && (
+          <div>
+            <Label htmlFor="pf-branch">Branch</Label>
+            <select id="pf-branch" value={form.branch_id} onChange={(e) => set("branch_id", e.target.value)} className={input}>
+              {branches.map((b) => <option key={b.id} value={b.id}>{b.name}</option>)}
+            </select>
+          </div>
+        )}
         {duplicates.length > 0 && (
           <div className="sm:col-span-2 text-xs bg-warning/10 border border-warning/20 rounded-md px-3 py-2 text-ink">
             This number is already on file for{" "}
@@ -194,8 +216,8 @@ export default function PatientForm({
       </div>
 
       {!showMore ? (
-        <button type="button" onClick={() => setShowMore(true)} className="text-sm text-clinical hover:underline">
-          + Email, dental history, insurance, language
+        <button type="button" onClick={() => setShowMore(true)} className="text-[13px] font-medium text-clinical hover:underline">
+          Add email, dental history, insurance or language
         </button>
       ) : (
         <div className="grid sm:grid-cols-2 gap-3">
