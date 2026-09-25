@@ -390,23 +390,27 @@ export default function PatientDetailPage() {
 
       {tab === "Clinical" && (
         <div className="space-y-6">
-          <div className="grid grid-cols-1 lg:grid-cols-2 gap-6">
-            <Odontogram chartEntries={chart} onToothClick={openToothPanel} />
-            <div className="border border-line rounded-xl bg-surface shadow-card p-5">
-              <h3 className="text-sm font-medium text-ink mb-1">Tooth chart history</h3>
-              <p className="text-xs text-muted mb-3">Click a tooth on the chart to record a finding. FDI numbering.</p>
-              <div className="space-y-1 max-h-72 overflow-y-auto">
-                {chart.length === 0 && <p className="text-xs text-muted">No findings recorded yet.</p>}
-                {chartByTooth.map((c) => (
-                  <button key={c.id} onClick={() => openToothPanel(c.tooth_number)}
-                    className="w-full flex items-center justify-between gap-3 text-xs px-3 py-2 rounded-md hover:bg-paper text-left">
-                    <span className="text-ink font-medium w-16 shrink-0">Tooth {c.tooth_number}</span>
-                    <span className="text-ink flex-1 truncate">{titleCase(c.condition)}{c.notes ? <span className="text-muted"> — {c.notes}</span> : null}</span>
-                    <span className="text-muted shrink-0">{formatDate(c.recorded_at)}</span>
-                  </button>
-                ))}
-              </div>
+          <div className="border border-line rounded-xl bg-surface p-5">
+            <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
+              <h3 className="text-base font-semibold text-ink">Tooth chart</h3>
+              <p className="text-xs text-muted">FDI numbering · click a tooth to record a finding</p>
             </div>
+            <Odontogram chartEntries={chart} onToothClick={openToothPanel} selectedTooth={panelOpen ? selectedTooth : null} />
+            {chart.length > 0 && (
+              <div className="mt-5 pt-4 border-t border-line">
+                <p className="text-[11px] uppercase tracking-[0.12em] text-muted mb-2">Findings</p>
+                <div className="grid sm:grid-cols-2 gap-x-6 max-h-56 overflow-y-auto">
+                  {chartByTooth.map((c) => (
+                    <button key={c.id} onClick={() => openToothPanel(c.tooth_number)}
+                      className="flex items-center gap-3 text-sm py-1.5 text-left hover:text-clinical border-b border-line/60">
+                      <span className="font-mono text-xs w-7 shrink-0 text-ink">{c.tooth_number}</span>
+                      <span className="flex-1 truncate">{titleCase(c.condition)}{c.notes ? <span className="text-muted"> — {c.notes}</span> : null}</span>
+                      <span className="text-xs text-muted shrink-0">{formatDate(c.recorded_at)}</span>
+                    </button>
+                  ))}
+                </div>
+              </div>
+            )}
           </div>
 
           <div className="border border-line rounded-xl bg-surface shadow-card p-5">
