@@ -65,7 +65,7 @@ def update_staff(
         "role" in data and data["role"] != models.UserRole.ADMIN
         and user.role == models.UserRole.ADMIN and user.is_active and _active_admin_count(db) <= 1
     ):
-        raise HTTPException(status_code=400, detail="This is the only admin — promote someone else first")
+        raise HTTPException(status_code=400, detail="This is the only admin. Make someone else an admin first")
     if "name" in data and not (data["name"] or "").strip():
         raise HTTPException(status_code=400, detail="Name can't be empty")
     for key, value in data.items():

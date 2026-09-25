@@ -12,9 +12,9 @@ const ToastContext = createContext<{
 let counter = 0;
 
 const KIND_STYLES: Record<ToastKind, string> = {
-  success: "border-success/30 bg-success/10 text-success",
-  error: "border-danger/30 bg-danger/10 text-danger",
-  info: "border-clinical/30 bg-clinical/10 text-clinical",
+  success: "text-success",
+  error: "text-danger",
+  info: "text-clinical",
 };
 
 const ICONS: Record<ToastKind, string> = {
@@ -35,13 +35,14 @@ export function ToastProvider({ children }: { children: React.ReactNode }) {
   return (
     <ToastContext.Provider value={{ toast }}>
       {children}
-      <div className="fixed bottom-5 right-5 z-[100] flex flex-col gap-2 pointer-events-none">
+      <div className="fixed bottom-4 right-4 left-4 sm:left-auto z-[100] flex flex-col items-end gap-2 pointer-events-none">
         {toasts.map((t) => (
           <div
             key={t.id}
-            className={`animate-pop pointer-events-auto flex items-start gap-3 max-w-sm rounded-xl border px-4 py-3 shadow-panel backdrop-blur bg-surface/95 ${KIND_STYLES[t.kind]}`}
+            role={t.kind === "error" ? "alert" : "status"}
+            className={`animate-pop pointer-events-auto flex items-start gap-2.5 max-w-sm rounded-lg border border-line bg-surface px-3.5 py-2.5 shadow-panel ${KIND_STYLES[t.kind]}`}
           >
-            <span className="mt-0.5 flex h-5 w-5 shrink-0 items-center justify-center rounded-full text-xs font-bold">
+            <span className="mt-px flex h-4 w-4 shrink-0 items-center justify-center text-[13px] font-semibold" aria-hidden>
               {ICONS[t.kind]}
             </span>
             <p className="text-sm text-ink leading-snug">{t.message}</p>

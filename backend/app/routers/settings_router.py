@@ -126,13 +126,13 @@ def test_integration(
     try:
         if provider == models.IntegrationProvider.SMTP:
             notifications.send_email(
-                db, test_recipient, "Dental Clinic OS — test email",
+                db, test_recipient, "Test email from your clinic software",
                 "This is a test message confirming your SMTP integration is working."
             )
         elif provider == models.IntegrationProvider.TWILIO_SMS:
-            notifications.send_sms(db, test_recipient, "Dental Clinic OS — test SMS. Integration is working.")
+            notifications.send_sms(db, test_recipient, "Test SMS from your clinic software. It works.")
         elif provider == models.IntegrationProvider.TWILIO_WHATSAPP:
-            notifications.send_whatsapp(db, test_recipient, "Dental Clinic OS — test WhatsApp message.")
+            notifications.send_whatsapp(db, test_recipient, "Test WhatsApp message from your clinic software.")
         elif provider == models.IntegrationProvider.ANTHROPIC:
             from app.document_scan import test_anthropic_connection
             test_anthropic_connection(db)

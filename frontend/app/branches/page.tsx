@@ -51,7 +51,7 @@ function KpiTile({ label, value, tone = "primary" }: { label: string; value: str
   return (
     <div className="relative overflow-hidden border border-line rounded-xl bg-surface shadow-card px-4 py-3">
       <span className={`absolute left-0 top-0 bottom-0 w-1 ${bar[tone]}`} />
-      <p className="text-[11px] uppercase tracking-wide text-muted font-medium">{label}</p>
+      <p className="text-xs text-muted font-medium">{label}</p>
       <p className="text-2xl font-serif font-semibold text-ink">{value}</p>
     </div>
   );
@@ -316,7 +316,7 @@ export default function BranchesPage() {
               className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-clinical/30" />
           </div>
           <button type="submit" disabled={!form.name.trim() || saving}
-            className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-md hover:bg-primaryDark transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
+            className="w-full bg-primary text-onPrimary text-sm font-semibold py-2.5 rounded-md hover:bg-primaryDark transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
             {saving ? "Saving…" : editing ? "Save changes" : "Create branch"}
           </button>
         </form>
@@ -364,15 +364,15 @@ export default function BranchesPage() {
             </div>
 
             <div className="grid grid-cols-2 gap-3 text-sm">
-              <div><p className="text-xs text-muted uppercase">Address</p><p className="text-ink">{detail.address || "—"}</p></div>
-              <div><p className="text-xs text-muted uppercase">Phone</p><p className="text-ink">{detail.phone || "—"}</p></div>
+              <div><p className="text-xs text-muted">Address</p><p className="text-ink">{detail.address || "—"}</p></div>
+              <div><p className="text-xs text-muted">Phone</p><p className="text-ink">{detail.phone || "—"}</p></div>
               {detail.created_at && (
-                <div><p className="text-xs text-muted uppercase">Created</p><p className="text-ink">{new Date(detail.created_at).toLocaleDateString()}</p></div>
+                <div><p className="text-xs text-muted">Created</p><p className="text-ink">{new Date(detail.created_at).toLocaleDateString()}</p></div>
               )}
             </div>
 
             <div>
-              <p className="text-xs text-muted uppercase mb-2">Capacity & team</p>
+              <p className="text-xs text-muted mb-2">Capacity & team</p>
               <div className="grid grid-cols-2 gap-2">
                 <StatPill icon="👤" label="Patients" value={String(detail.stats?.patients ?? 0)} />
                 <StatPill icon="🧑‍⚕️" label="Staff" value={String(detail.stats?.staff ?? 0)} />
@@ -382,7 +382,7 @@ export default function BranchesPage() {
             </div>
 
             <div>
-              <p className="text-xs text-muted uppercase mb-2">Finance</p>
+              <p className="text-xs text-muted mb-2">Finance</p>
               <div className="rounded-lg border border-line divide-y divide-line">
                 <div className="flex items-center justify-between px-3 py-2 text-sm">
                   <span className="text-muted">Revenue collected</span>

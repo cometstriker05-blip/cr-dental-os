@@ -37,7 +37,6 @@ const NAV: { label: string; href: string; group: string; adminOnly?: boolean }[]
   { label: "Branches", href: "/branches", group: "Navigate", adminOnly: true },
   { label: "My account & password", href: "/account", group: "Navigate" },
   { label: "Settings", href: "/settings", group: "Navigate" },
-  { label: "Feature catalog", href: "/features", group: "Navigate" },
 ];
 
 export function useCommandPalette() {
@@ -185,7 +184,7 @@ export default function CommandPalette({
           )}
           {Object.entries(groups).map(([group, items]) => (
             <div key={group} className="mb-1">
-              <p className="px-4 pt-2 pb-1 text-[10px] uppercase tracking-wider text-muted">
+              <p className="px-4 pt-2 pb-1 text-xsr text-muted">
                 {group}
               </p>
               {items.map((c) => {

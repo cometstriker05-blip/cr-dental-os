@@ -47,7 +47,7 @@ export default function VoiceCallsPage() {
 
   const DemoTag = ({ className = "" }: { className?: string }) => (
     <span
-      className={`text-[10px] font-semibold uppercase tracking-wider px-1.5 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 ${className}`}
+      className={`text-xs font-semiboldr px-1.5 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 ${className}`}
       title="Simulated call — no phone was actually dialled"
     >
       Demo
@@ -166,7 +166,7 @@ export default function VoiceCallsPage() {
           <div className="space-y-4 text-sm">
             {isDemo(selected) && (
               <div className="border border-accent/30 bg-accent/10 rounded-md px-3 py-2.5">
-                <p className="text-accent text-xs font-semibold uppercase tracking-wider mb-0.5">Demo call</p>
+                <p className="text-accent text-xs font-semiboldr mb-0.5">Demo call</p>
                 <p className="text-ink text-xs">
                   Simulated for demonstration — no phone was dialled and the patient was not
                   contacted. The transcript below is scripted, not a real conversation.

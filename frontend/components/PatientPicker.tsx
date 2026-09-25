@@ -188,7 +188,7 @@ export default function PatientPicker({
               />
               {createError && <p className="text-xs text-danger">{createError}</p>}
               <div className="flex gap-2">
-                <button type="button" onClick={createPatient} className="flex-1 bg-primary text-white text-xs font-semibold py-2 rounded-md hover:bg-primaryDark">
+                <button type="button" onClick={createPatient} className="flex-1 bg-primary text-onPrimary text-xs font-semibold py-2 rounded-md hover:bg-primaryDark">
                   Add patient
                 </button>
                 <button type="button" onClick={() => setCreating(false)} className="text-xs text-muted px-3 hover:text-ink">Cancel</button>

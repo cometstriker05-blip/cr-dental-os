@@ -4,7 +4,8 @@ import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
-import { Plus } from "lucide-react";
+import { Plus, Search } from "lucide-react";
+import Avatar from "@/components/Avatar";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
 import PatientForm from "@/components/PatientForm";
@@ -61,76 +62,83 @@ function PatientsInner() {
   return (
     <div>
       <PageHeader
-        eyebrow="Clinic"
         title="Patients"
-        description="Search, register and open patient charts."
-        actions={<><Button asChild variant="outline"><Link href="/patients/import">Import records</Link></Button><Button onClick={() => setShowForm(true)}><Plus size={16} /> Patient</Button></>}
+        actions={<><Button asChild variant="outline"><Link href="/patients/import">Import</Link></Button><Button onClick={() => setShowForm(true)}><Plus size={16} /> New patient</Button></>}
       />
 
-      <label htmlFor="patient-search" className="sr-only">Search patients</label>
-      <input
-        id="patient-search"
-        type="search"
-        autoFocus
-        placeholder="Search by name or phone…"
-        value={search}
-        onChange={(e) => setSearch(e.target.value)}
-        className="w-full border border-line rounded-lg px-4 py-2.5 text-sm mb-5 bg-surface text-ink shadow-card focus:outline-none focus:ring-2 focus:ring-clinical/30"
-      />
+      <div className="relative mb-4">
+        <Search size={16} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint pointer-events-none" />
+        <label htmlFor="patient-search" className="sr-only">Search patients</label>
+        <input
+          id="patient-search"
+          type="search"
+          autoFocus
+          placeholder="Search by name or phone number"
+          value={search}
+          onChange={(e) => setSearch(e.target.value)}
+          className="w-full border rounded-lg pl-9 pr-3 h-10 text-sm bg-surface text-ink"
+        />
+      </div>
 
       {error && <p className="text-sm text-danger mb-4" role="alert">{error}</p>}
 
-      <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
-        {loading && patients.length === 0 && <RowsSkeleton rows={6} />}
+      <div className="border border-line rounded-xl bg-surface overflow-hidden">
+        <div className="hidden md:grid grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.2fr)_7rem] gap-4 px-4 h-9 items-center border-b border-line bg-paper/50 text-xs font-medium text-muted">
+          <span>Name</span><span>Phone</span><span>Age</span><span>Visits</span><span className="text-right">Balance</span>
+        </div>
+        {loading && patients.length === 0 && <RowsSkeleton rows={8} />}
         {!loading && patients.length === 0 && (
-          <div className="px-5 py-12 text-center">
-            <p className="text-sm text-muted mb-3">{search ? `No patient matches “${search}”.` : "No patients registered yet."}</p>
-            <Button size="sm" onClick={() => setShowForm(true)}>+ Register {search && !/\d/.test(search) ? `“${search}”` : "a patient"}</Button>
+          <div className="px-5 py-14 text-center">
+            <p className="text-sm text-ink font-medium">{search ? `No one matches “${search}”` : "No patients yet"}</p>
+            <p className="text-sm text-muted mt-1 mb-4">{search ? "Check the spelling, or register them now." : "Register your first patient, or import your existing records."}</p>
+            <Button size="sm" onClick={() => setShowForm(true)}><Plus size={15} /> Register {search && !/\d/.test(search) ? `“${search}”` : "a patient"}</Button>
           </div>
         )}
-        {patients.map((p) => {
-          const age = ageFrom(p.date_of_birth);
-          const meta = [p.phone, age != null ? `${age} yrs` : null, p.gender].filter(Boolean).join(" · ");
-          return (
-            <Link key={p.id} href={`/patients/${p.id}`} className="px-4 sm:px-5 py-3.5 flex items-center gap-3 sm:gap-4 hover:bg-paper transition-colors">
-              <div className="w-10 h-10 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-semibold text-sm shrink-0">
-                {p.full_name.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex-1 min-w-0">
-                <p className="text-ink font-medium text-sm flex items-center gap-2 flex-wrap">
-                  {p.full_name}
-                  {p.allergies && (
-                    <span className="text-[10px] font-semibold uppercase tracking-wide text-danger bg-danger/10 px-1.5 py-0.5 rounded" title={`Allergies: ${p.allergies}`}>
-                      Allergy
+        <ul className="divide-y divide-line">
+          {patients.map((p) => {
+            const age = ageFrom(p.date_of_birth);
+            const ageSex = [age != null ? `${age}` : null, p.gender ? p.gender.charAt(0).toUpperCase() : null].filter(Boolean).join(" ");
+            return (
+              <li key={p.id}>
+                <Link href={`/patients/${p.id}`}
+                  className="grid grid-cols-[minmax(0,1fr)_auto] md:grid-cols-[minmax(0,2.2fr)_minmax(0,1fr)_minmax(0,0.8fr)_minmax(0,1.2fr)_7rem] gap-x-4 items-center px-4 py-2.5 hover:bg-paper/70">
+                  <span className="flex items-center gap-3 min-w-0">
+                    <Avatar name={p.full_name} size={30} />
+                    <span className="min-w-0">
+                      <span className="flex items-center gap-2">
+                        <span className="text-sm font-medium text-ink truncate">{p.full_name}</span>
+                        {p.allergies && (
+                          <span className="text-2xs font-medium text-danger bg-danger/[0.08] px-1.5 rounded shrink-0" title={`Allergies: ${p.allergies}`}>Allergy</span>
+                        )}
+                      </span>
+                      <span className="block md:hidden text-xs text-muted truncate">{[p.phone, ageSex].filter(Boolean).join(" · ")}</span>
+                      {p.chief_complaint && <span className="hidden md:block text-xs text-muted truncate">{p.chief_complaint}</span>}
                     </span>
-                  )}
-                </p>
-                <p className="text-muted text-xs truncate">{meta}{p.chief_complaint ? ` · ${p.chief_complaint}` : ""}</p>
-              </div>
-              <div className="hidden md:block text-right text-xs w-36 shrink-0">
-                {p.next_visit ? (
-                  <p className="text-clinical">Next: {dayLabel(p.next_visit)}</p>
-                ) : p.last_visit ? (
-                  <p className="text-muted">Last visit {formatDate(p.last_visit)}</p>
-                ) : (
-                  <p className="text-muted">New patient</p>
-                )}
-              </div>
-              <div className={`text-right text-xs sm:w-24 shrink-0 ${p.balance_due > 0 ? "" : "hidden sm:block"}`}>
-                {p.balance_due > 0 ? <p className="text-warning font-medium whitespace-nowrap">{formatINR(p.balance_due)} due</p> : <p className="text-muted/60">—</p>}
-              </div>
-            </Link>
-          );
-        })}
+                  </span>
+                  <span className="hidden md:block text-sm text-ink/80 tabular-nums truncate">{p.phone}</span>
+                  <span className="hidden md:block text-sm text-ink/80 tabular-nums">{ageSex || "–"}</span>
+                  <span className="hidden md:block text-[13px] truncate">
+                    {p.next_visit ? <span className="text-clinical">Next {dayLabel(p.next_visit)}</span>
+                      : p.last_visit ? <span className="text-muted">Last {formatDate(p.last_visit)}</span>
+                      : <span className="text-faint">No visits yet</span>}
+                  </span>
+                  <span className="text-right text-[13px] tabular-nums">
+                    {p.balance_due > 0 ? <span className="text-warning font-medium">{formatINR(p.balance_due)}</span> : <span className="hidden md:inline text-faint">–</span>}
+                  </span>
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
       </div>
 
       {hasMore && (
         <div className="text-center mt-4">
-          <Button variant="outline" onClick={loadMore} disabled={loadingMore}>{loadingMore ? "Loading…" : "Show more patients"}</Button>
+          <Button variant="ghost" onClick={loadMore} disabled={loadingMore}>{loadingMore ? "Loading…" : "Show more patients"}</Button>
         </div>
       )}
 
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="Register new patient" wide>
+      <Modal open={showForm} onClose={() => setShowForm(false)} title="New patient" wide>
         <PatientForm
           onSaved={(p) => {
             setShowForm(false);

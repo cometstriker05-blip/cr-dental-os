@@ -2,10 +2,10 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useState } from "react";
 import {
-  BellRing, Building2, CalendarCheck, CalendarDays, ChartColumn, ChevronDown, CircleHelp, FlaskConical,
-  Hourglass, House, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
+  BellRing, Building2, CalendarCheck, CalendarDays, ChartColumn, ChevronsUpDown, FlaskConical,
+  Hourglass, House, Keyboard, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
   Settings, Sun, UserCog, UserRound, Users, type LucideIcon,
 } from "lucide-react";
 import { clearToken, api } from "@/lib/api";
@@ -68,32 +68,93 @@ function useClinicProfile() {
   return clinic;
 }
 
-function Sidebar({ pathname, me, onNavigate }: { pathname: string; me: any; onNavigate?: () => void }) {
-  const clinic = useClinicProfile();
+function UserMenu({ me, onNavigate, onHelp }: { me: any; onNavigate?: () => void; onHelp: () => void }) {
   const router = useRouter();
-  const [menuOpen, setMenuOpen] = useState(false);
+  const [open, setOpen] = useState(false);
   const { theme, toggle } = useTheme();
+  const item = "w-full flex items-center gap-2.5 px-2.5 h-8 rounded-md text-sm text-ink hover:bg-ink/[0.05] text-left";
+  return (
+    <div className="relative">
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        aria-haspopup="menu"
+        className="w-full flex items-center gap-2.5 px-2 h-10 rounded-md hover:bg-ink/[0.05] text-left"
+      >
+        <span className="w-6 h-6 rounded-full bg-ink/[0.08] text-ink flex items-center justify-center text-[11px] font-semibold shrink-0">
+          {initials(me?.name)}
+        </span>
+        <span className="flex-1 min-w-0 leading-tight">
+          <span className="block text-[13px] text-ink font-medium truncate">{me?.name || " "}</span>
+          <span className="block text-xs text-muted capitalize truncate">{me?.role || " "}</span>
+        </span>
+        <ChevronsUpDown size={14} className="text-faint" />
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div role="menu" className="absolute bottom-full left-0 right-0 mb-1.5 z-50 rounded-lg border border-line bg-surface shadow-panel p-1 animate-pop">
+            <p className="px-2.5 pt-1.5 pb-2 text-xs text-muted truncate">{me?.email}</p>
+            <Link role="menuitem" href="/account" onClick={() => { setOpen(false); onNavigate?.(); }} className={item}>
+              <UserRound size={15} className="text-muted" /> Account &amp; password
+            </Link>
+            <button role="menuitem" onClick={toggle} className={item}>
+              {theme === "dark" ? <Sun size={15} className="text-muted" /> : <Moon size={15} className="text-muted" />}
+              {theme === "dark" ? "Light theme" : "Dark theme"}
+            </button>
+            <button role="menuitem" onClick={() => { setOpen(false); onHelp(); }} className={item}>
+              <Keyboard size={15} className="text-muted" /> Keyboard shortcuts
+            </button>
+            <div className="h-px bg-line my-1" />
+            <button role="menuitem" onClick={() => { clearToken(); router.replace("/login"); }} className={item}>
+              <LogOut size={15} className="text-muted" /> Sign out
+            </button>
+          </div>
+        </>
+      )}
+    </div>
+  );
+}
+
+function initials(name?: string) {
+  if (!name) return "";
+  const parts = name.replace(/^Dr\.?\s+/i, "").replace(/\(.*\)/, "").split(/\s+/).filter(Boolean);
+  return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
+}
+
+function Sidebar({ pathname, me, onNavigate, onSearch, onHelp }: {
+  pathname: string; me: any; onNavigate?: () => void; onSearch: () => void; onHelp: () => void;
+}) {
+  const clinic = useClinicProfile();
 
   return (
-    <div className="flex flex-col h-full text-white/70">
-      <Link href="/" onClick={onNavigate} className="flex items-center gap-3 px-5 h-16 shrink-0 border-b border-white/[0.06]">
-        <LogoMark size={30} />
-        <div className="min-w-0 leading-tight">
-          <p className="font-display text-[15px] font-semibold text-white truncate">{clinic.clinic_name}</p>
-          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/40 truncate">Clinic OS</p>
+    <div className="flex flex-col h-full">
+      <div className="px-3 pt-3 pb-2 space-y-2">
+        <Link href="/" onClick={onNavigate} className="flex items-center gap-2.5 px-2 h-9 rounded-md hover:bg-ink/[0.05]">
+          <LogoMark size={22} />
+          <span className="text-sm font-semibold text-ink truncate">{clinic.clinic_name}</span>
+        </Link>
+        <div className="flex gap-1.5">
+          <button
+            onClick={onSearch}
+            className="flex-1 min-w-0 flex items-center gap-2 h-8 px-2.5 rounded-md border border-line bg-surface text-[13px] text-faint shadow-xs hover:border-lineStrong hover:text-muted"
+          >
+            <Search size={14} />
+            <span className="flex-1 text-left truncate">Search</span>
+            <kbd className="font-sans text-2xs text-faint">Ctrl K</kbd>
+          </button>
+          <NewMenu me={me} compact />
         </div>
-      </Link>
+      </div>
 
-      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Primary">
+      <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Primary">
         {NAV.map((group, gi) => {
           const items = group.items.filter((it) => !it.hidden && (!it.roles || (me && it.roles.includes(me.role))));
           if (items.length === 0) return null;
           return (
-            <div key={gi}>
-              {group.label && (
-                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/30 px-3 mb-1.5">{group.label}</p>
-              )}
-              <ul className="space-y-0.5">
+            <div key={gi} className={gi ? "mt-5" : "mt-1"}>
+              {group.label && <p className="px-2 mb-1 text-xs font-medium text-faint">{group.label}</p>}
+              <ul className="space-y-px">
                 {items.map(({ href, label, icon: Icon }) => {
                   const active = isActive(pathname, href);
                   return (
@@ -102,11 +163,11 @@ function Sidebar({ pathname, me, onNavigate }: { pathname: string; me: any; onNa
                         href={href}
                         onClick={onNavigate}
                         aria-current={active ? "page" : undefined}
-                        className={`group flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition-colors ${
-                          active ? "bg-white/[0.09] text-white font-medium" : "hover:bg-white/[0.05] hover:text-white"
+                        className={`flex items-center gap-2.5 px-2 h-8 rounded-md text-[13.5px] ${
+                          active ? "bg-ink/[0.07] text-ink font-medium" : "text-ink/75 hover:bg-ink/[0.045] hover:text-ink"
                         }`}
                       >
-                        <Icon size={17} strokeWidth={active ? 2 : 1.75} className={active ? "text-[#5FD0C2]" : "text-white/45 group-hover:text-white/80"} />
+                        <Icon size={16} strokeWidth={1.75} className={active ? "text-ink" : "text-muted"} />
                         {label}
                       </Link>
                     </li>
@@ -118,73 +179,43 @@ function Sidebar({ pathname, me, onNavigate }: { pathname: string; me: any; onNa
         })}
       </nav>
 
-      {/* Signed-in user */}
-      <div className="relative p-3 border-t border-white/[0.06]">
-        <button
-          onClick={() => setMenuOpen((o) => !o)}
-          aria-expanded={menuOpen}
-          className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/[0.05] text-left"
-        >
-          <span className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center text-sm font-semibold shrink-0">
-            {me?.name ? me.name.charAt(0).toUpperCase() : "·"}
-          </span>
-          <span className="flex-1 min-w-0">
-            <span className="block text-[13px] text-white truncate">{me?.name || "…"}</span>
-            <span className="block text-[11px] text-white/40 capitalize truncate">{me?.role || ""}</span>
-          </span>
-          <ChevronDown size={15} className={`text-white/40 transition-transform ${menuOpen ? "rotate-180" : ""}`} />
-        </button>
-        {menuOpen && (
-          <>
-            <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
-            <div className="absolute bottom-full left-3 right-3 mb-2 z-50 rounded-xl border border-line bg-surface text-ink shadow-panel overflow-hidden animate-pop">
-              <Link href="/account" onClick={() => { setMenuOpen(false); onNavigate?.(); }} className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-paper">
-                <UserRound size={15} className="text-muted" /> My account &amp; password
-              </Link>
-              <button onClick={toggle} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-paper">
-                {theme === "dark" ? <Sun size={15} className="text-muted" /> : <Moon size={15} className="text-muted" />}
-                {theme === "dark" ? "Light mode" : "Dark mode"}
-              </button>
-              <button
-                onClick={() => { clearToken(); router.replace("/login"); }}
-                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-danger hover:bg-paper border-t border-line"
-              >
-                <LogOut size={15} /> Sign out
-              </button>
-            </div>
-          </>
-        )}
+      <div className="px-3 py-2 border-t border-line">
+        <UserMenu me={me} onNavigate={onNavigate} onHelp={onHelp} />
       </div>
     </div>
   );
 }
 
-function NewMenu({ me }: { me: any }) {
+function NewMenu({ me, compact }: { me: any; compact?: boolean }) {
   const [open, setOpen] = useState(false);
-  const ref = useRef<HTMLDivElement>(null);
   const canBill = me && ["admin", "receptionist"].includes(me.role);
   const items = [
-    { href: "/appointments?new=1", label: "Appointment", hint: "Book a visit" },
-    { href: "/patients?new=1", label: "Patient", hint: "Register someone new" },
-    ...(canBill ? [{ href: "/billing?new=1", label: "Invoice", hint: "Bill and take payment" }] : []),
+    { href: "/appointments?new=1", label: "Appointment", icon: CalendarDays },
+    { href: "/patients?new=1", label: "Patient", icon: UserRound },
+    ...(canBill ? [{ href: "/billing?new=1", label: "Invoice", icon: ReceiptIndianRupee }] : []),
   ];
   return (
-    <div className="relative" ref={ref}>
+    <div className="relative">
       <button
         onClick={() => setOpen((o) => !o)}
         aria-expanded={open}
-        className="h-9 pl-3 pr-3.5 rounded-lg bg-primary text-white text-sm font-medium flex items-center gap-1.5 hover:bg-primaryDark transition-colors"
+        aria-haspopup="menu"
+        aria-label="Create new"
+        title="Create new"
+        className={`h-8 rounded-md bg-primary text-onPrimary flex items-center justify-center gap-1 hover:bg-primaryDark shadow-xs ${compact ? "w-8" : "px-2.5 text-sm font-medium"}`}
       >
-        <Plus size={16} strokeWidth={2.25} /> <span className="hidden sm:inline">New</span>
+        <Plus size={16} strokeWidth={2} />
+        {!compact && <span>New</span>}
       </button>
       {open && (
         <>
           <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
-          <div className="absolute right-0 mt-2 w-60 z-50 rounded-xl border border-line bg-surface shadow-panel overflow-hidden animate-pop py-1">
+          <div role="menu" className="absolute right-0 mt-1.5 w-48 z-50 rounded-lg border border-line bg-surface shadow-panel p-1 animate-pop">
+            <p className="px-2.5 pt-1 pb-1.5 text-xs text-muted">Create</p>
             {items.map((it) => (
-              <Link key={it.href} href={it.href} onClick={() => setOpen(false)} className="block px-4 py-2.5 hover:bg-paper">
-                <span className="block text-sm text-ink font-medium">{it.label}</span>
-                <span className="block text-xs text-muted">{it.hint}</span>
+              <Link role="menuitem" key={it.href} href={it.href} onClick={() => setOpen(false)}
+                className="flex items-center gap-2.5 px-2.5 h-8 rounded-md text-sm text-ink hover:bg-ink/[0.05]">
+                <it.icon size={15} className="text-muted" /> {it.label}
               </Link>
             ))}
           </div>
@@ -267,53 +298,43 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
     <div className="min-h-screen bg-paper">
       <a href="#main-content" className="sr-only focusable">Skip to main content</a>
 
-      <aside className="fixed inset-y-0 left-0 w-60 bg-brandDark hidden lg:block z-40" aria-label="Sidebar">
-        <Sidebar pathname={pathname} me={me} />
+      <aside className="fixed inset-y-0 left-0 w-[232px] hidden lg:block z-40" aria-label="Sidebar">
+        <Sidebar pathname={pathname} me={me} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} />
       </aside>
 
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
-          <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm animate-fade" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute left-0 top-0 bottom-0 w-64 bg-brandDark animate-in" aria-label="Sidebar">
-            <Sidebar pathname={pathname} me={me} onNavigate={() => setMobileOpen(false)} />
+          <div className="absolute inset-0 bg-black/30 animate-fade" onClick={() => setMobileOpen(false)} />
+          <aside className="absolute left-0 top-0 bottom-0 w-[264px] bg-paper border-r border-line animate-in" aria-label="Sidebar">
+            <Sidebar pathname={pathname} me={me} onNavigate={() => setMobileOpen(false)}
+              onSearch={() => { setMobileOpen(false); setPaletteOpen(true); }} onHelp={() => setHelpOpen(true)} />
           </aside>
         </div>
       )}
 
-      <div className="lg:pl-60 flex flex-col min-h-screen">
-        <header className="h-16 border-b border-line glass flex items-center gap-3 px-4 md:px-8 sticky top-0 z-30">
-          <button
-            onClick={() => setMobileOpen(true)}
-            aria-label="Open menu"
-            className="lg:hidden w-9 h-9 rounded-lg border border-line flex items-center justify-center text-ink shrink-0"
-          >
-            <Menu size={18} />
-          </button>
+      {/* The work surface: a white panel inset from the canvas on desktop, full-bleed on phones. */}
+      <div className="lg:pl-[232px] lg:py-2 lg:pr-2 min-h-screen">
+        <div className="bg-surface min-h-screen lg:min-h-[calc(100vh-1rem)] lg:rounded-xl lg:border lg:border-line lg:shadow-[0_1px_2px_rgb(0_0_0/0.03)] flex flex-col">
+          <header className="lg:hidden h-14 border-b border-line glass flex items-center gap-2 px-3 sticky top-0 z-30">
+            <button onClick={() => setMobileOpen(true)} aria-label="Open menu"
+              className="w-9 h-9 rounded-md flex items-center justify-center text-ink hover:bg-ink/[0.05]">
+              <Menu size={19} />
+            </button>
+            <Link href="/" aria-label="Today" className="flex items-center">
+              <LogoMark size={22} />
+            </Link>
+            <div className="flex-1" />
+            <button onClick={() => setPaletteOpen(true)} aria-label="Search"
+              className="w-9 h-9 rounded-md flex items-center justify-center text-ink hover:bg-ink/[0.05]">
+              <Search size={18} />
+            </button>
+            <NewMenu me={me} />
+          </header>
 
-          <button
-            onClick={() => setPaletteOpen(true)}
-            className="flex-1 max-w-md flex items-center gap-2.5 border border-line rounded-lg px-3.5 h-9 text-sm bg-surface text-muted hover:border-clinical/40 transition-colors"
-          >
-            <Search size={15} />
-            <span className="flex-1 text-left truncate">Search patients or jump to…</span>
-            <kbd className="hidden sm:inline font-mono text-[10px] border border-line rounded px-1.5 py-0.5">Ctrl K</kbd>
-          </button>
-
-          <div className="flex-1" />
-          <button
-            onClick={() => setHelpOpen(true)}
-            title="Keyboard shortcuts (press ?)"
-            aria-label="Keyboard shortcuts"
-            className="w-9 h-9 rounded-lg hidden sm:flex items-center justify-center text-muted hover:text-ink hover:bg-surface transition-colors"
-          >
-            <CircleHelp size={18} strokeWidth={1.75} />
-          </button>
-          <NewMenu me={me} />
-        </header>
-
-        <main id="main-content" className="flex-1 px-4 md:px-8 xl:px-10 py-6 md:py-8 w-full max-w-[1320px] mx-auto">
-          {children}
-        </main>
+          <main id="main-content" className="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-7 lg:py-8">
+            {children}
+          </main>
+        </div>
       </div>
 
       <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} me={me} />

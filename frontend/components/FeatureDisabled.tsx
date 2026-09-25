@@ -9,7 +9,7 @@ export default function FeatureDisabled({ name }: { name: string }) {
       <p className="text-sm text-muted mb-6">
         This feature is turned off for now. It can be switched on later from the app configuration.
       </p>
-      <Link href="/" className="text-sm bg-primary text-white px-4 py-2.5 rounded-lg hover:bg-primaryDark">
+      <Link href="/" className="text-sm bg-primary text-onPrimary px-4 py-2.5 rounded-lg hover:bg-primaryDark">
         Back to dashboard
       </Link>
     </div>

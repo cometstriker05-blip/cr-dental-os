@@ -294,11 +294,11 @@ function BillingInner() {
             <button onClick={() => openInvoice(inv)} className="w-full text-left px-4 py-3 flex items-start justify-between gap-3 hover:bg-paper">
               <div className="min-w-0">
                 <p className="text-sm font-medium text-ink truncate">{inv.patient_name || "—"}</p>
-                <p className="font-mono text-[11px] text-muted">{inv.invoice_number} · {formatDate(inv.created_at)}</p>
+                <p className="tabular-nums text-[11px] text-muted">{inv.invoice_number} · {formatDate(inv.created_at)}</p>
               </div>
               <div className="text-right shrink-0">
-                <p className="font-mono text-sm text-ink">{formatINR(inv.total)}</p>
-                {balance(inv) > 0 ? <p className="font-mono text-[11px] text-warning">{formatINR(balance(inv))} due</p> : <StatusBadge status={inv.status} />}
+                <p className="tabular-nums text-sm text-ink">{formatINR(inv.total)}</p>
+                {balance(inv) > 0 ? <p className="tabular-nums text-[11px] text-warning">{formatINR(balance(inv))} due</p> : <StatusBadge status={inv.status} />}
               </div>
             </button>
           </li>
@@ -308,7 +308,7 @@ function BillingInner() {
       <div className="hidden sm:block border border-line rounded-xl bg-surface shadow-card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs uppercase tracking-wide text-muted border-b border-line">
+            <tr className="text-left text-xs text-muted border-b border-line">
               <th className="px-5 py-3 font-medium">Date</th>
               <th className="px-3 py-3 font-medium">Invoice</th>
               <th className="px-3 py-3 font-medium">Patient</th>
@@ -326,10 +326,10 @@ function BillingInner() {
             {invoices.map((inv) => (
               <tr key={inv.id} onClick={() => openInvoice(inv)} className="cursor-pointer hover:bg-paper transition-colors">
                 <td className="px-5 py-3 text-muted whitespace-nowrap">{formatDate(inv.created_at)}</td>
-                <td className="px-3 py-3 text-ink font-mono text-xs whitespace-nowrap">{inv.invoice_number}</td>
+                <td className="px-3 py-3 text-ink tabular-nums text-xs whitespace-nowrap">{inv.invoice_number}</td>
                 <td className="px-3 py-3 text-ink font-medium">{inv.patient_name || "—"}</td>
-                <td className="px-3 py-3 text-right font-mono">{formatINR(inv.total)}</td>
-                <td className={`px-3 py-3 text-right font-mono ${balance(inv) > 0 ? "text-warning font-medium" : "text-muted"}`}>
+                <td className="px-3 py-3 text-right tabular-nums">{formatINR(inv.total)}</td>
+                <td className={`px-3 py-3 text-right tabular-nums ${balance(inv) > 0 ? "text-warning font-medium" : "text-muted"}`}>
                   {balance(inv) > 0 ? formatINR(balance(inv)) : "—"}
                 </td>
                 <td className="px-5 py-3"><StatusBadge status={inv.status} /></td>
@@ -399,7 +399,7 @@ function BillingInner() {
 
             {(selected.payments || []).length > 0 && (
               <div>
-                <p className="text-xs text-muted uppercase mb-2">Payments</p>
+                <p className="text-xs text-muted mb-2">Payments</p>
                 <ul className="space-y-1.5">
                   {selected.payments.map((p: any) => (
                     <li key={p.id} className="flex items-center justify-between text-sm">
@@ -452,7 +452,7 @@ function BillingInner() {
             <Label>Treatments &amp; services</Label>
             <datalist id="procedures">{REASONS.map((r) => <option key={r} value={r} />)}</datalist>
             <div className="space-y-2">
-              <div className="hidden sm:grid grid-cols-[1fr_4rem_7rem_5rem_1.5rem] gap-2 text-[11px] uppercase tracking-wide text-muted px-1">
+              <div className="hidden sm:grid grid-cols-[1fr_4rem_7rem_5rem_1.5rem] gap-2 text-xs text-muted px-1">
                 <span>Description</span><span>Qty</span><span>Price (₹)</span><span>GST %</span><span />
               </div>
               {lines.map((l, i) => (

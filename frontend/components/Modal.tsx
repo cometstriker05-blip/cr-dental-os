@@ -25,7 +25,7 @@ export default function Modal({
           <DialogTitle>{title}</DialogTitle>
         </DialogHeader>
         <DialogBody className="flex-1 overflow-y-auto">{children}</DialogBody>
-        {footer && <div className="px-6 py-4 border-t border-line flex gap-3 justify-end">{footer}</div>}
+        {footer && <div className="px-5 py-3 border-t border-line bg-paper/40 rounded-b-xl flex gap-2 justify-end">{footer}</div>}
       </DialogContent>
     </Dialog>
   );

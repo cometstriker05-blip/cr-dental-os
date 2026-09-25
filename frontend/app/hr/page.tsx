@@ -23,7 +23,7 @@ const TONE: Record<string, string> = {
   present: "bg-success text-white",
   half_day: "bg-warning text-white",
   absent: "bg-danger text-white",
-  on_leave: "bg-ink/70 text-white",
+  on_leave: "bg-ink/70 text-surface",
 };
 const input = "w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink";
 
@@ -105,7 +105,7 @@ export default function AttendancePage() {
         actions={
           <>
             <input type="date" aria-label="Day" value={day} max={dateKey(new Date())} onChange={(e) => e.target.value && setDay(e.target.value)}
-              className="border border-line rounded-lg px-3 h-9 bg-surface text-ink font-mono text-xs" />
+              className="border border-line rounded-lg px-3 h-9 bg-surface text-ink tabular-nums text-xs" />
             <Button variant="outline" onClick={() => { setLeaveForm({ start_date: dateKey(new Date()), end_date: dateKey(new Date()), reason: "" }); setRequesting(true); }}>
               <Plus size={16} /> Request leave
             </Button>
@@ -121,7 +121,7 @@ export default function AttendancePage() {
           ) : (
             <table className="w-full text-sm">
               <thead>
-                <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-muted border-b border-line">
+                <tr className="text-left text-xs text-muted border-b border-line">
                   <th className="px-5 py-3 font-medium">Staff</th>
                   <th className="px-3 py-3 font-medium">{day === dateKey(new Date()) ? "Today" : formatDate(day)}</th>
                   <th className="px-5 py-3 font-medium text-right whitespace-nowrap">This month (P · ½ · A · L)</th>
@@ -146,7 +146,7 @@ export default function AttendancePage() {
                         </div>
                       ) : r.status ? <StatusBadge status={r.status} /> : <span className="text-xs text-muted">Not marked</span>}
                     </td>
-                    <td className="px-5 py-3 text-right font-mono text-xs text-muted whitespace-nowrap">
+                    <td className="px-5 py-3 text-right tabular-nums text-xs text-muted whitespace-nowrap">
                       <span className="text-success">{r.month.present}</span> · {r.month.half_day} · <span className={r.month.absent ? "text-danger" : ""}>{r.month.absent}</span> · {r.month.on_leave}
                     </td>
                   </tr>
@@ -159,7 +159,7 @@ export default function AttendancePage() {
         <section className="border border-line rounded-xl bg-surface self-start">
           <div className="px-5 py-4 border-b border-line flex items-center justify-between">
             <h2 className="text-base font-semibold text-ink">{isAdmin ? "Leave requests" : "My leave"}</h2>
-            {isAdmin && pendingLeaves.length > 0 && <span className="font-mono text-xs text-warning">{pendingLeaves.length} pending</span>}
+            {isAdmin && pendingLeaves.length > 0 && <span className="tabular-nums text-xs text-warning">{pendingLeaves.length} pending</span>}
           </div>
           {leaves.length === 0 ? (
             <EmptyState compact title="No leave requests">Requests appear here for approval.</EmptyState>

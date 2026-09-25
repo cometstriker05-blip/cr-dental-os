@@ -100,30 +100,40 @@ def purge_test_data() -> dict:
     like = " OR ".join([f"{{col}} LIKE '{p}%'" for p in _TEST_PREFIXES])
     report = {"deleted": {}, "errors": []}
 
-    # child rows first, then parents
+    # Child rows first, then parents. Every table with a foreign key to a test
+    # patient is covered, or the final patient delete fails on the constraint.
+    pat = "SELECT id FROM patients WHERE " + like.format(col="full_name")
+    appt = f"SELECT id FROM appointments WHERE patient_id IN ({pat})"
+    inv = f"SELECT id FROM invoices WHERE patient_id IN ({pat})"
     steps = [
-        ("payments", "DELETE FROM payments WHERE invoice_id IN (SELECT id FROM invoices WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + "))"),
-        ("invoice_items", "DELETE FROM invoice_items WHERE invoice_id IN (SELECT id FROM invoices WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + "))"),
-        ("treatment_plan_items", "DELETE FROM treatment_plan_items WHERE plan_id IN (SELECT id FROM treatment_plans WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + "))"),
-        ("treatment_plans", "DELETE FROM treatment_plans WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
-        ("invoices", "DELETE FROM invoices WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
-        ("call_schedules", "DELETE FROM call_schedules WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
-        ("voice_call_logs", "DELETE FROM voice_call_logs WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
-        ("appointments", "DELETE FROM appointments WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
-        ("waitlist_entries", "DELETE FROM waitlist_entries WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
-        ("clinical_notes", "DELETE FROM clinical_notes WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
-        ("dental_chart_entries", "DELETE FROM dental_chart_entries WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
-        ("patient_documents", "DELETE FROM patient_documents WHERE patient_id IN (SELECT id FROM patients WHERE " + like.format(col="full_name") + ")"),
+        ("payments", f"DELETE FROM payments WHERE invoice_id IN ({inv})"),
+        ("invoice_items", f"DELETE FROM invoice_items WHERE invoice_id IN ({inv})"),
+        ("treatment_plan_items", f"DELETE FROM treatment_plan_items WHERE plan_id IN (SELECT id FROM treatment_plans WHERE patient_id IN ({pat}))"),
+        ("treatment_plans", f"DELETE FROM treatment_plans WHERE patient_id IN ({pat}) OR invoice_id IN ({inv})"),
+        ("call_schedules", f"DELETE FROM call_schedules WHERE patient_id IN ({pat}) OR appointment_id IN ({appt})"),
+        ("voice_call_logs", f"DELETE FROM voice_call_logs WHERE patient_id IN ({pat}) OR appointment_id IN ({appt})"),
+        ("clinical_notes", f"DELETE FROM clinical_notes WHERE patient_id IN ({pat}) OR appointment_id IN ({appt})"),
+        ("invoices", f"DELETE FROM invoices WHERE patient_id IN ({pat}) OR appointment_id IN ({appt})"),
+        ("appointments", f"DELETE FROM appointments WHERE patient_id IN ({pat})"),
+        ("waitlist_entries", f"DELETE FROM waitlist_entries WHERE patient_id IN ({pat})"),
+        ("dental_chart_entries", f"DELETE FROM dental_chart_entries WHERE patient_id IN ({pat})"),
+        ("patient_documents", f"DELETE FROM patient_documents WHERE patient_id IN ({pat})"),
+        ("consent_documents", f"DELETE FROM consent_documents WHERE patient_id IN ({pat})"),
+        ("message_logs", f"DELETE FROM message_logs WHERE patient_id IN ({pat})"),
+        ("lab_cases", f"DELETE FROM lab_cases WHERE patient_id IN ({pat})"),
+        ("recall_campaign_targets", f"DELETE FROM recall_campaign_targets WHERE patient_id IN ({pat}) OR campaign_id IN (SELECT id FROM recall_campaigns WHERE " + like.format(col="name") + ")"),
+        ("referrals", f"DELETE FROM referrals WHERE " + like.format(col="referred_name") + f" OR referring_patient_id IN ({pat})"),
+        ("referrals_unlinked", f"UPDATE referrals SET converted_patient_id = NULL WHERE converted_patient_id IN ({pat})"),
+        ("users_unlinked", f"UPDATE users SET patient_id = NULL WHERE patient_id IN ({pat})"),
         ("patients", "DELETE FROM patients WHERE " + like.format(col="full_name")),
-        ("purchase_order_items", "DELETE FROM purchase_order_items WHERE purchase_order_id IN (SELECT id FROM purchase_orders WHERE vendor_id IN (SELECT id FROM vendors WHERE " + like.format(col="name") + "))"),
+        ("leave_requests", "DELETE FROM leave_requests WHERE " + like.format(col="reason")),
+        ("purchase_order_items", "DELETE FROM purchase_order_items WHERE purchase_order_id IN (SELECT id FROM purchase_orders WHERE vendor_id IN (SELECT id FROM vendors WHERE " + like.format(col="name") + "))"
+                                 " OR item_id IN (SELECT id FROM inventory_items WHERE " + like.format(col="name") + ")"),
         ("purchase_orders", "DELETE FROM purchase_orders WHERE vendor_id IN (SELECT id FROM vendors WHERE " + like.format(col="name") + ")"),
         ("stock_movements", "DELETE FROM stock_movements WHERE item_id IN (SELECT id FROM inventory_items WHERE " + like.format(col="name") + ")"),
         ("inventory_items", "DELETE FROM inventory_items WHERE " + like.format(col="name")),
         ("vendors", "DELETE FROM vendors WHERE " + like.format(col="name")),
-        ("recall_campaign_targets", "DELETE FROM recall_campaign_targets WHERE campaign_id IN (SELECT id FROM recall_campaigns WHERE " + like.format(col="name") + ")"),
         ("recall_campaigns", "DELETE FROM recall_campaigns WHERE " + like.format(col="name")),
-        ("referrals", "DELETE FROM referrals WHERE " + like.format(col="referred_name")),
-        ("lab_cases", "DELETE FROM lab_cases WHERE " + like.format(col="lab_name")),
         ("branches", "DELETE FROM branches WHERE " + like.format(col="name")),
         ("users", "DELETE FROM users WHERE " + like.format(col="name")),
     ]

@@ -48,7 +48,7 @@ function Tooth({ number, condition, upper, onClick, selected }: {
       aria-label={`Tooth ${number}, ${label}`}
       title={`Tooth ${number} — ${label}`}
     >
-      {!upper && <span className="font-mono text-[10px] text-muted">{number}</span>}
+      {!upper && <span className="tabular-nums text-2xs text-muted">{number}</span>}
       <svg width={Math.round(w * SCALE)} height={Math.round(40 * SCALE)} viewBox={`0 0 ${w} 40`} className={upper ? "rotate-180" : ""} aria-hidden>
         <path d={roots} fill="rgb(var(--color-surface))" stroke="rgb(var(--color-muted) / 0.55)" strokeWidth="1" strokeLinejoin="round"
           opacity={absent ? 0.35 : 1} />
@@ -59,7 +59,7 @@ function Tooth({ number, condition, upper, onClick, selected }: {
           <path d={`M5 5 L${w - 5} 16 M${w - 5} 5 L5 16`} stroke="#1F2A28" strokeWidth="1.6" strokeLinecap="round" />
         )}
       </svg>
-      {upper && <span className="font-mono text-[10px] text-muted">{number}</span>}
+      {upper && <span className="tabular-nums text-2xs text-muted">{number}</span>}
     </button>
   );
 }
@@ -96,7 +96,7 @@ export default function Odontogram({
     <div>
       <div className="overflow-x-auto pb-1">
         <div className="w-max mx-auto">
-          <div className="flex justify-between font-mono text-[10px] uppercase tracking-[0.14em] text-muted mb-1 px-1">
+          <div className="flex justify-between text-xs text-muted mb-1 px-1">
             <span>Right</span><span>Upper</span><span>Left</span>
           </div>
           {arch(UPPER, true)}
@@ -105,7 +105,7 @@ export default function Odontogram({
             <div className="absolute left-1/2 -top-2 bottom-0 border-l border-line h-4" />
           </div>
           {arch(LOWER, false)}
-          <div className="flex justify-center font-mono text-[10px] uppercase tracking-[0.14em] text-muted mt-1">Lower</div>
+          <div className="flex justify-center text-xs text-muted mt-1">Lower</div>
         </div>
       </div>
       <div className="flex flex-wrap gap-x-4 gap-y-1.5 mt-4 justify-center">

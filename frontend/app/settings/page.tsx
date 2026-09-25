@@ -213,7 +213,7 @@ function ProviderCard({
           )}
           <button
             onClick={() => setExpanded((s) => !s)}
-            className="text-xs bg-primary text-white px-3 py-1.5 rounded-md hover:bg-primaryDark"
+            className="text-xs bg-primary text-onPrimary px-3 py-1.5 rounded-md hover:bg-primaryDark"
           >
             {configured ? "Update" : "Set up"}
           </button>
@@ -262,7 +262,7 @@ function ProviderCard({
             <button
               onClick={handleTest}
               disabled={testing || (!NO_RECIPIENT_PROVIDERS.has(provider) && !testRecipient)}
-              className="text-xs bg-primary text-white px-3 py-2 rounded-md hover:bg-primaryDark disabled:opacity-60"
+              className="text-xs bg-primary text-onPrimary px-3 py-2 rounded-md hover:bg-primaryDark disabled:opacity-60"
             >
               {testing ? "Testing..." : NO_RECIPIENT_PROVIDERS.has(provider) ? "Test connection" : "Send test"}
             </button>
@@ -412,7 +412,7 @@ function VoicePersonaPanel() {
               onChange={(e) => setCustomLanguage(e.target.value)}
               className="flex-1 border border-line rounded-md px-3 py-2 text-xs"
             />
-            <button onClick={addCustomLanguage} className="text-xs bg-primary text-white px-3 py-2 rounded-md hover:bg-primaryDark">
+            <button onClick={addCustomLanguage} className="text-xs bg-primary text-onPrimary px-3 py-2 rounded-md hover:bg-primaryDark">
               Add
             </button>
           </div>

@@ -1,6 +1,6 @@
 "use client";
 
-/** Tabs/toggles. Selection is ink-on-surface, so brand red stays reserved for primary actions. */
+/** Tabs/toggles: a recessed track with the chosen option raised onto it. */
 export default function Segmented<T extends string>({
   value,
   onChange,
@@ -15,7 +15,7 @@ export default function Segmented<T extends string>({
   size?: "sm" | "md";
 }) {
   return (
-    <div role="tablist" aria-label={label} className="inline-flex rounded-lg bg-ink/[0.05] p-0.5">
+    <div role="tablist" aria-label={label} className="inline-flex rounded-lg bg-ink/[0.045] p-[3px] gap-px">
       {options.map(([v, text]) => {
         const on = v === value;
         return (
@@ -24,8 +24,8 @@ export default function Segmented<T extends string>({
             role="tab"
             aria-selected={on}
             onClick={() => onChange(v)}
-            className={`rounded-md font-medium transition-colors whitespace-nowrap ${size === "sm" ? "px-2.5 py-1 text-xs" : "px-3 py-1.5 text-sm"} ${
-              on ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink"
+            className={`rounded-md font-medium transition-colors whitespace-nowrap ${size === "sm" ? "h-6 px-2 text-xs" : "h-7 px-2.5 text-[13px]"} ${
+              on ? "bg-surface text-ink shadow-[0_1px_2px_rgb(0_0_0/0.08)] dark:bg-ink/[0.12]" : "text-muted hover:text-ink"
             }`}
           >
             {text}

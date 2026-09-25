@@ -1,20 +1,21 @@
 import type { Metadata, Viewport } from "next";
-import { Sora, IBM_Plex_Sans, IBM_Plex_Mono } from "next/font/google";
+import { Inter, JetBrains_Mono } from "next/font/google";
 import "./globals.css";
 import NavShell from "@/components/NavShell";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { ToastProvider } from "@/components/Toast";
 
-const display = Sora({ subsets: ["latin"], weight: ["500", "600", "700"], variable: "--font-display", display: "swap" });
-const sans = IBM_Plex_Sans({ subsets: ["latin"], weight: ["400", "500", "600"], variable: "--font-sans", display: "swap" });
-const mono = IBM_Plex_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-mono", display: "swap" });
+// One family, optical sizing on: Inter tightens itself at heading sizes, so the
+// app reads as one voice instead of a "display font + body font" template.
+const sans = Inter({ subsets: ["latin"], axes: ["opsz"], variable: "--font-sans", display: "swap" });
+const mono = JetBrains_Mono({ subsets: ["latin"], weight: ["400", "500"], variable: "--font-mono", display: "swap" });
 
 export const viewport: Viewport = {
-  themeColor: "#0D1B19",
+  themeColor: "#F4F4F2",
 };
 
 export const metadata: Metadata = {
-  title: "CR Dental Care — Clinic OS",
+  title: "CR Dental Care",
   description: "CR Dental Care (CRDC), Chennai — practice operating system for Dr. C. Vijai Krishnan",
 };
 
@@ -23,7 +24,7 @@ const themeScript = `(function(){try{if(localStorage.getItem('dental_os_theme')=
 
 export default function RootLayout({ children }: { children: React.ReactNode }) {
   return (
-    <html lang="en" suppressHydrationWarning className={`${display.variable} ${sans.variable} ${mono.variable}`}>
+    <html lang="en" suppressHydrationWarning className={`${sans.variable} ${mono.variable}`}>
       <head>
         <script dangerouslySetInnerHTML={{ __html: themeScript }} />
       </head>

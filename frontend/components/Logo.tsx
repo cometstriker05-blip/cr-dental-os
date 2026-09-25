@@ -5,7 +5,7 @@
 export function LogoMark({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-full bg-primary shrink-0 ${className}`}
+      className={`inline-flex items-center justify-center rounded-[28%] bg-brand shrink-0 ${className}`}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
@@ -42,10 +42,10 @@ export function Logo({
     <div className={`flex items-center gap-2.5 ${className}`}>
       <LogoMark size={size} />
       <div className="leading-tight">
-        <p className={`font-serif font-semibold tracking-tight ${textClassName}`} style={{ fontSize: size * 0.56 }}>
+        <p className={`font-semibold tracking-[-0.015em] ${textClassName}`} style={{ fontSize: size * 0.56 }}>
           CR Dental Care
         </p>
-        {subtitle && <p className="text-[10px] uppercase tracking-wide opacity-60">{subtitle}</p>}
+        {subtitle && <p className="text-xs opacity-60">{subtitle}</p>}
       </div>
     </div>
   );

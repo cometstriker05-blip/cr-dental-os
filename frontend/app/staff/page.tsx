@@ -192,11 +192,11 @@ export default function StaffPage() {
               <div className="flex-1 min-w-[12rem]">
                 <p className="text-ink font-medium text-sm flex items-center gap-2 flex-wrap">
                   {s.name}
-                  {isMe && <span className="text-[10px] uppercase tracking-wide text-muted">You</span>}
-                  <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-ink/5 text-muted">{s.role}</span>
-                  {!s.is_active && <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-danger/10 text-danger">Deactivated</span>}
+                  {isMe && <span className="text-xs text-muted">You</span>}
+                  <span className="text-xs px-1.5 py-0.5 rounded bg-ink/5 text-muted">{s.role}</span>
+                  {!s.is_active && <span className="text-xs px-1.5 py-0.5 rounded bg-danger/10 text-danger">Deactivated</span>}
                   {s.is_active && s.must_change_password && (
-                    <span className="text-[10px] uppercase tracking-wide px-1.5 py-0.5 rounded bg-warning/10 text-warning">Temporary password</span>
+                    <span className="text-xs px-1.5 py-0.5 rounded bg-warning/10 text-warning">Temporary password</span>
                   )}
                 </p>
                 <p className="text-muted text-xs mt-0.5">

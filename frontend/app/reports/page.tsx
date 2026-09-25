@@ -46,7 +46,7 @@ function BarList({ rows, format = formatINR, empty }: { rows: { label: string; v
         <li key={r.label} title={`${r.label}: ${format(r.value)}`}>
           <div className="flex items-baseline justify-between gap-3 text-sm mb-1">
             <span className="text-ink truncate">{r.label}{r.note && <span className="text-muted"> · {r.note}</span>}</span>
-            <span className="font-mono text-ink shrink-0">{format(r.value)}</span>
+            <span className="tabular-nums text-ink shrink-0">{format(r.value)}</span>
           </div>
           <div className="h-2 rounded-full bg-ink/[0.05]">
             {r.value > 0 && <div className="h-2 rounded-full bg-clinical" style={{ width: `${Math.max((r.value / max) * 100, 1.5)}%` }} />}
@@ -74,7 +74,7 @@ function TrendChart({ points, granularity }: { points: { label: string; value: n
   return (
     <div>
       <div className="h-5 mb-1 text-xs text-muted">
-        {h ? <><span className="text-ink">{label(h.label)}</span> · <span className="font-mono text-ink">{formatINR(h.value)}</span></> : "Hover a bar for the exact amount"}
+        {h ? <><span className="text-ink">{label(h.label)}</span> · <span className="tabular-nums text-ink">{formatINR(h.value)}</span></> : "Hover a bar for the exact amount"}
       </div>
       <div className="flex items-end gap-[2px] h-44 border-b border-line" role="img" aria-label="Collections over the period; see the table below for values"
         onMouseLeave={() => setHover(null)}>
@@ -87,7 +87,7 @@ function TrendChart({ points, granularity }: { points: { label: string; value: n
       </div>
       <div className="flex gap-[2px] mt-1.5">
         {points.map((p, i) => (
-          <span key={p.label} className="flex-1 text-center font-mono text-[10px] text-muted whitespace-nowrap overflow-visible">{i % tickEvery === 0 ? tick(p.label, i) : ""}</span>
+          <span key={p.label} className="flex-1 text-center tabular-nums text-2xs text-muted whitespace-nowrap overflow-visible">{i % tickEvery === 0 ? tick(p.label, i) : ""}</span>
         ))}
       </div>
       <details className="mt-3">
@@ -95,7 +95,7 @@ function TrendChart({ points, granularity }: { points: { label: string; value: n
         <table className="mt-2 w-full text-sm">
           <tbody className="divide-y divide-line">
             {points.filter((p) => p.value > 0).map((p) => (
-              <tr key={p.label}><td className="py-1 text-muted">{label(p.label)}</td><td className="py-1 text-right font-mono">{formatINR(p.value)}</td></tr>
+              <tr key={p.label}><td className="py-1 text-muted">{label(p.label)}</td><td className="py-1 text-right tabular-nums">{formatINR(p.value)}</td></tr>
             ))}
           </tbody>
         </table>
@@ -163,10 +163,10 @@ export default function ReportsPage() {
       {preset === "custom" && (
         <div className="flex flex-wrap items-center gap-2 mb-6 text-sm">
           <input type="date" aria-label="From" value={custom[0]} max={custom[1]} onChange={(e) => setCustom([e.target.value, custom[1]])}
-            className="border border-line rounded-lg px-3 h-9 bg-surface text-ink font-mono text-xs" />
+            className="border border-line rounded-lg px-3 h-9 bg-surface text-ink tabular-nums text-xs" />
           <span className="text-muted">to</span>
           <input type="date" aria-label="To" value={custom[1]} min={custom[0]} onChange={(e) => setCustom([custom[0], e.target.value])}
-            className="border border-line rounded-lg px-3 h-9 bg-surface text-ink font-mono text-xs" />
+            className="border border-line rounded-lg px-3 h-9 bg-surface text-ink tabular-nums text-xs" />
         </div>
       )}
 
@@ -206,7 +206,7 @@ export default function ReportsPage() {
                     note: data.collected ? `${Math.round(((v as number) / data.collected) * 100)}%` : undefined,
                   }))} />
               </Panel>
-              <Panel title="Unpaid bills by age" sub={<>As of today · <span className="font-mono text-ink">{formatINR(agingTotal)}</span> outstanding</>}>
+              <Panel title="Unpaid bills by age" sub={<>As of today · <span className="tabular-nums text-ink">{formatINR(agingTotal)}</span> outstanding</>}>
                 <BarList empty="Nothing outstanding."
                   rows={agingTotal ? [
                     { label: "Under 30 days", value: aging["0_30"] },
@@ -223,7 +223,7 @@ export default function ReportsPage() {
               <div className="overflow-x-auto -mx-5">
                 <table className="w-full text-sm">
                   <thead>
-                    <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-muted border-b border-line">
+                    <tr className="text-left text-xs text-muted border-b border-line">
                       <th className="px-5 py-2 font-medium">Doctor</th>
                       <th className="px-3 py-2 font-medium text-right">Visits</th>
                       <th className="px-3 py-2 font-medium text-right">No-shows</th>
@@ -234,9 +234,9 @@ export default function ReportsPage() {
                     {data.doctors.map((d: any) => (
                       <tr key={d.name}>
                         <td className="px-5 py-2.5 text-ink">{d.name}</td>
-                        <td className="px-3 py-2.5 text-right font-mono">{d.visits}</td>
-                        <td className="px-3 py-2.5 text-right font-mono text-muted">{d.no_shows}</td>
-                        <td className="px-5 py-2.5 text-right font-mono">{formatINR(d.invoiced)}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums">{d.visits}</td>
+                        <td className="px-3 py-2.5 text-right tabular-nums text-muted">{d.no_shows}</td>
+                        <td className="px-5 py-2.5 text-right tabular-nums">{formatINR(d.invoiced)}</td>
                       </tr>
                     ))}
                   </tbody>

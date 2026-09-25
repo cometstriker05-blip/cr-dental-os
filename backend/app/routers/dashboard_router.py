@@ -108,7 +108,7 @@ def _attention(db: Session, now: datetime) -> schemas.AttentionDigest:
     def lab_item(c, detail):
         p = patients.get(c.patient_id)
         return schemas.AttentionItem(
-            id=c.id, title=f"{p.full_name if p else 'Patient'} — {c.case_type.value}",
+            id=c.id, title=f"{p.full_name if p else 'Patient'} · {c.case_type.value}",
             detail=detail, patient_id=c.patient_id, phone=p.phone if p else None,
         )
 

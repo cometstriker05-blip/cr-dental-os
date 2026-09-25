@@ -2,18 +2,18 @@ import { Badge } from "@/components/ui/badge";
 
 // One colour language everywhere: neutral = booked/planned, teal = confirmed or
 // in hand, amber = needs someone's attention, green = done, red = went wrong.
-const NEUTRAL = "bg-ink/[0.06] text-ink/70";
-const TEAL = "bg-clinical/10 text-clinical";
-const AMBER = "bg-warning/[0.12] text-warning";
-const GREEN = "bg-success/10 text-success";
-const RED = "bg-danger/10 text-danger";
-const MUTED = "bg-ink/[0.04] text-muted";
+const NEUTRAL = "bg-ink/[0.06] text-ink/75";
+const TEAL = "bg-clinical/[0.09] text-clinical";
+const AMBER = "bg-warning/[0.11] text-warning";
+const GREEN = "bg-success/[0.09] text-success";
+const RED = "bg-danger/[0.09] text-danger";
+const MUTED = "bg-ink/[0.04] text-faint";
 
 const STATUS_STYLES: Record<string, string> = {
   // generic
   pending: AMBER, active: TEAL, completed: GREEN, complete: GREEN, cancelled: MUTED, failed: RED, draft: NEUTRAL,
   // appointment
-  scheduled: NEUTRAL, confirmed: TEAL, checked_in: AMBER, in_progress: "bg-clinical text-white", no_show: RED,
+  scheduled: NEUTRAL, confirmed: TEAL, checked_in: AMBER, in_progress: "bg-clinical text-white dark:text-surface", no_show: RED,
   // invoice
   unpaid: AMBER, partially_paid: AMBER, paid: GREEN, refunded: MUTED,
   // treatment plans
@@ -57,9 +57,6 @@ export function statusLabel(status: string) {
 
 export default function StatusBadge({ status }: { status: string }) {
   return (
-    <Badge className={STATUS_STYLES[status] || "bg-muted/10 text-muted"}>
-      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" aria-hidden />
-      {statusLabel(status)}
-    </Badge>
+    <Badge className={STATUS_STYLES[status] || "bg-ink/[0.05] text-muted"}>{statusLabel(status)}</Badge>
   );
 }

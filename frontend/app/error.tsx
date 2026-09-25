@@ -21,7 +21,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
       <div className="flex gap-3">
         <button
           onClick={reset}
-          className="bg-primary text-white text-sm font-semibold px-5 py-2.5 rounded-lg shadow-card hover:bg-primaryDark transition-colors"
+          className="bg-primary text-onPrimary text-sm font-medium px-4 h-9 inline-flex items-center rounded-md hover:bg-primaryDark transition-colors"
         >
           Try again
         </button>

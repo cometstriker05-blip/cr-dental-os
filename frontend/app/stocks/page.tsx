@@ -182,7 +182,7 @@ function InventoryInner() {
             ) : (
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-[11px] uppercase tracking-[0.1em] text-muted border-b border-line">
+                  <tr className="text-left text-xs text-muted border-b border-line">
                     <th className="px-5 py-3 font-medium">Item</th>
                     <th className="px-3 py-3 font-medium text-right">On hand</th>
                     <th className="px-3 py-3 font-medium text-right hidden md:table-cell">Reorder at</th>
@@ -200,12 +200,12 @@ function InventoryInner() {
                           <p className="text-xs text-muted">{[i.category, vendorName(i.vendor_id)].filter(Boolean).join(" · ")}</p>
                         </td>
                         <td className="px-3 py-3 text-right whitespace-nowrap">
-                          <span className={`font-mono ${lv === "out" ? "text-danger" : lv === "low" ? "text-warning" : "text-ink"}`}>{i.quantity_on_hand}</span>
+                          <span className={`tabular-nums ${lv === "out" ? "text-danger" : lv === "low" ? "text-warning" : "text-ink"}`}>{i.quantity_on_hand}</span>
                           <span className="text-muted text-xs"> {i.unit}</span>
                           {lv !== "ok" && <p className={`text-[11px] ${lv === "out" ? "text-danger" : "text-warning"}`}>{lv === "out" ? "Out of stock" : "Running low"}</p>}
                         </td>
-                        <td className="px-3 py-3 text-right font-mono text-muted hidden md:table-cell">{i.reorder_threshold || "—"}</td>
-                        <td className="px-3 py-3 text-right font-mono hidden md:table-cell">{formatINR(i.quantity_on_hand * (i.unit_cost || 0))}</td>
+                        <td className="px-3 py-3 text-right tabular-nums text-muted hidden md:table-cell">{i.reorder_threshold || "—"}</td>
+                        <td className="px-3 py-3 text-right tabular-nums hidden md:table-cell">{formatINR(i.quantity_on_hand * (i.unit_cost || 0))}</td>
                         <td className="px-5 py-3">
                           <div className="flex justify-end gap-1.5">
                             <Button size="sm" variant="outline" aria-label={`Use ${i.name}`} onClick={() => { setMoving({ item: i, kind: "consume" }); setMoveQty("1"); setMoveNote(""); }}><Minus size={14} /> Use</Button>
@@ -240,12 +240,12 @@ function InventoryInner() {
                 const remaining = line.quantity_ordered - line.quantity_received;
                 return (
                   <div key={line.id} className="flex flex-wrap items-center justify-between gap-3 py-2 border-t border-line text-sm">
-                    <span className="text-ink">{itemName(line.item_id)} <span className="text-muted">· <span className="font-mono">{line.quantity_received}/{line.quantity_ordered}</span> received · {formatINR(line.unit_cost)} each</span></span>
+                    <span className="text-ink">{itemName(line.item_id)} <span className="text-muted">· <span className="tabular-nums">{line.quantity_received}/{line.quantity_ordered}</span> received · {formatINR(line.unit_cost)} each</span></span>
                     {remaining > 0 && (
                       <div className="flex items-center gap-2">
                         <input type="number" min={1} max={remaining} aria-label="Quantity received" placeholder={String(remaining)}
                           value={receiveQty[line.id] || ""} onChange={(e) => setReceiveQty({ ...receiveQty, [line.id]: e.target.value })}
-                          className="w-20 border border-line rounded-md px-2 py-1.5 text-sm bg-surface text-ink font-mono" />
+                          className="w-20 border border-line rounded-md px-2 py-1.5 text-sm bg-surface text-ink tabular-nums" />
                         <Button size="sm" onClick={() => receive(po, line)}>Mark received</Button>
                       </div>
                     )}
@@ -276,10 +276,10 @@ function InventoryInner() {
       <Modal open={!!moving} onClose={() => setMoving(null)} title={moving ? `${moving.kind === "consume" ? "Use" : "Add"} — ${moving.item.name}` : ""}>
         {moving && (
           <form onSubmit={recordMove} className="space-y-4">
-            <p className="text-sm text-muted">On hand now: <span className="font-mono text-ink">{moving.item.quantity_on_hand} {moving.item.unit}</span></p>
+            <p className="text-sm text-muted">On hand now: <span className="tabular-nums text-ink">{moving.item.quantity_on_hand} {moving.item.unit}</span></p>
             <div>
               <Label htmlFor="mv-qty">{moving.kind === "consume" ? "Quantity used" : "Quantity added"}</Label>
-              <input id="mv-qty" type="number" min={0.01} step="any" autoFocus required value={moveQty} onChange={(e) => setMoveQty(e.target.value)} className={`${input} font-mono`} />
+              <input id="mv-qty" type="number" min={0.01} step="any" autoFocus required value={moveQty} onChange={(e) => setMoveQty(e.target.value)} className={`${input} tabular-nums`} />
             </div>
             <div>
               <Label htmlFor="mv-note">Note (optional)</Label>
@@ -302,9 +302,9 @@ function InventoryInner() {
               <div><Label htmlFor="it-unit">Unit</Label><input id="it-unit" placeholder="box, syringe, pack" value={itemForm.unit} onChange={(e) => setItemForm({ ...itemForm, unit: e.target.value })} className={input} /></div>
             </div>
             <div className="grid grid-cols-3 gap-3">
-              <div><Label htmlFor="it-qty">On hand</Label><input id="it-qty" type="number" min={0} step="any" value={itemForm.quantity_on_hand} onChange={(e) => setItemForm({ ...itemForm, quantity_on_hand: e.target.value })} className={`${input} font-mono`} /></div>
-              <div><Label htmlFor="it-re">Reorder at</Label><input id="it-re" type="number" min={0} step="any" value={itemForm.reorder_threshold} onChange={(e) => setItemForm({ ...itemForm, reorder_threshold: e.target.value })} className={`${input} font-mono`} /></div>
-              <div><Label htmlFor="it-cost">Cost (₹)</Label><input id="it-cost" type="number" min={0} step="0.01" value={itemForm.unit_cost} onChange={(e) => setItemForm({ ...itemForm, unit_cost: e.target.value })} className={`${input} font-mono`} /></div>
+              <div><Label htmlFor="it-qty">On hand</Label><input id="it-qty" type="number" min={0} step="any" value={itemForm.quantity_on_hand} onChange={(e) => setItemForm({ ...itemForm, quantity_on_hand: e.target.value })} className={`${input} tabular-nums`} /></div>
+              <div><Label htmlFor="it-re">Reorder at</Label><input id="it-re" type="number" min={0} step="any" value={itemForm.reorder_threshold} onChange={(e) => setItemForm({ ...itemForm, reorder_threshold: e.target.value })} className={`${input} tabular-nums`} /></div>
+              <div><Label htmlFor="it-cost">Cost (₹)</Label><input id="it-cost" type="number" min={0} step="0.01" value={itemForm.unit_cost} onChange={(e) => setItemForm({ ...itemForm, unit_cost: e.target.value })} className={`${input} tabular-nums`} /></div>
             </div>
             <div><Label htmlFor="it-v">Usual vendor</Label>
               <select id="it-v" value={itemForm.vendor_id} onChange={(e) => setItemForm({ ...itemForm, vendor_id: e.target.value })} className={input}>
@@ -343,8 +343,8 @@ function InventoryInner() {
                 {(items || []).map((i) => <option key={i.id} value={i.id}>{i.name}</option>)}
               </select></div>
             <div className="grid grid-cols-2 gap-3">
-              <div><Label htmlFor="po-q">Quantity</Label><input id="po-q" type="number" min={1} required value={orderForm.quantity_ordered} onChange={(e) => setOrderForm({ ...orderForm, quantity_ordered: e.target.value })} className={`${input} font-mono`} /></div>
-              <div><Label htmlFor="po-c">Cost each (₹)</Label><input id="po-c" type="number" min={0} step="0.01" value={orderForm.unit_cost} onChange={(e) => setOrderForm({ ...orderForm, unit_cost: e.target.value })} className={`${input} font-mono`} /></div>
+              <div><Label htmlFor="po-q">Quantity</Label><input id="po-q" type="number" min={1} required value={orderForm.quantity_ordered} onChange={(e) => setOrderForm({ ...orderForm, quantity_ordered: e.target.value })} className={`${input} tabular-nums`} /></div>
+              <div><Label htmlFor="po-c">Cost each (₹)</Label><input id="po-c" type="number" min={0} step="0.01" value={orderForm.unit_cost} onChange={(e) => setOrderForm({ ...orderForm, unit_cost: e.target.value })} className={`${input} tabular-nums`} /></div>
             </div>
             <div><Label htmlFor="po-n">Note</Label><input id="po-n" value={orderForm.notes} onChange={(e) => setOrderForm({ ...orderForm, notes: e.target.value })} className={input} /></div>
             <Button type="submit" className="w-full">Record order</Button>

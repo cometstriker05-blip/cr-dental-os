@@ -216,7 +216,7 @@ export default function ScribblePage() {
           <div className="relative border border-line rounded-xl bg-white shadow-card overflow-hidden">
             {/* Guide labels for the four bands the offline reader crops
                 independently. Purely visual — not part of the exported image. */}
-            <div className="absolute inset-0 pointer-events-none z-10 flex flex-col text-[10px] font-medium uppercase tracking-wider text-muted/70">
+            <div className="absolute inset-0 pointer-events-none z-10 flex flex-col text-xs font-mediumr text-muted/70">
               <div className="flex-1 border-b border-dashed border-line/70 flex items-start p-1.5">Name</div>
               <div className="flex-1 border-b border-dashed border-line/70 flex items-start p-1.5">Phone (digits only)</div>
               <div className="flex-1 border-b border-dashed border-line/70 flex items-start p-1.5">Age &amp; sex, e.g. 32y M</div>
@@ -224,7 +224,7 @@ export default function ScribblePage() {
             </div>
             <ScribbleCanvas ref={canvasRef} onStrokeEnd={onStrokeEnd} className="h-[460px]" />
             {status === "reading" && (
-              <div className="absolute top-3 right-3 z-20 text-xs bg-ink/80 text-white px-3 py-1.5 rounded-full animate-pulse">
+              <div className="absolute top-3 right-3 z-20 text-xs bg-ink/80 text-surface px-3 py-1.5 rounded-full animate-pulse">
                 Reading your handwriting…
               </div>
             )}

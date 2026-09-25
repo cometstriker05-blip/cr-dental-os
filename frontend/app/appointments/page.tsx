@@ -6,7 +6,8 @@ import { useRouter, useSearchParams } from "next/navigation";
 import { api } from "@/lib/api";
 import SlideOver from "@/components/SlideOver";
 import Modal from "@/components/Modal";
-import StatusBadge from "@/components/StatusBadge";
+import StatusBadge, { statusLabel } from "@/components/StatusBadge";
+import Avatar from "@/components/Avatar";
 import BookingModal, { type BookingInitial } from "@/components/BookingModal";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/Toast";
@@ -14,23 +15,24 @@ import { printDaySheet } from "@/lib/print";
 import { getClinic } from "@/lib/clinic";
 import PageHeader from "@/components/PageHeader";
 import Segmented from "@/components/Segmented";
-import { ChevronLeft, ChevronRight, Plus, Printer } from "lucide-react";
+import { ChevronLeft, ChevronRight, MessageCircle, Phone, Plus, Printer } from "lucide-react";
 import { INTEGRATIONS_ENABLED } from "@/lib/config";
-import { dateKey, dayLabel, formatDate, formatTime, phoneForLinks, titleCase } from "@/lib/format";
+import { dateKey, dayLabel, formatDate, formatTime, phoneForLinks } from "@/lib/format";
 
 const DAY_START = 8;   // 8 am
 const DAY_END = 21;    // 9 pm
-const PX_PER_MIN = 1.4;
+const PX_PER_MIN = 1.25;
 const GRID_HEIGHT = (DAY_END - DAY_START) * 60 * PX_PER_MIN;
 
+// Event blocks: a tinted card with a coloured leading edge, as in a good calendar app.
 const BLOCK: Record<string, string> = {
-  scheduled: "bg-surface border-ink/15 border-l-ink/40 text-ink",
-  confirmed: "bg-clinical/[0.07] border-clinical/25 border-l-clinical text-ink",
-  checked_in: "bg-warning/10 border-warning/30 border-l-warning text-ink",
-  in_progress: "bg-clinical text-white border-clinical border-l-[#063d38]",
-  completed: "bg-success/[0.07] border-success/20 border-l-success text-ink/60",
-  cancelled: "bg-transparent border-line border-l-line text-muted line-through",
-  no_show: "bg-danger/[0.06] border-danger/25 border-l-danger text-danger",
+  scheduled: "bg-surface border-lineStrong border-l-ink/35 text-ink",
+  confirmed: "bg-clinical/[0.07] border-clinical/20 border-l-clinical text-ink",
+  checked_in: "bg-warning/[0.09] border-warning/25 border-l-warning text-ink",
+  in_progress: "bg-clinical border-clinical border-l-clinical text-white dark:text-surface",
+  completed: "bg-ink/[0.03] border-line border-l-success text-ink/55",
+  cancelled: "bg-transparent border-line border-l-line text-faint line-through",
+  no_show: "bg-danger/[0.05] border-danger/20 border-l-danger text-danger",
 };
 
 // What the front desk does next, by current status.
@@ -58,23 +60,26 @@ function reminderText(a: any) {
   return `Hello ${a.patient_name || ""}, this is ${clinic.clinic_name} reminding you of your appointment${a.doctor_name ? ` with ${a.doctor_name}` : ""} ${when}. Please reply to confirm${clinic.phone ? `, or call ${clinic.phone} to reschedule` : ""}.`;
 }
 
-function NowLine({ scrollIntoView }: { scrollIntoView?: boolean }) {
+function NowLine({ scrollIntoView, dot }: { scrollIntoView?: boolean; dot?: boolean }) {
   const [now, setNow] = useState(new Date());
   const ref = useRef<HTMLDivElement>(null);
   useEffect(() => {
     const t = setInterval(() => setNow(new Date()), 60_000);
     return () => clearInterval(t);
   }, []);
-  // Open today's calendar at the current time, not at 8 am.
+  // Open today's calendar at the current time, not at 8 am, by scrolling the
+  // calendar's own frame (scrolling the page would push the toolbar away).
   useEffect(() => {
-    if (scrollIntoView) ref.current?.scrollIntoView({ block: "center" });
+    if (!scrollIntoView || !ref.current) return;
+    const frame = ref.current.closest("[data-cal-scroll]") as HTMLElement | null;
+    if (frame) frame.scrollTop = Math.max(0, ref.current.offsetTop - frame.clientHeight / 3);
   }, [scrollIntoView]);
   const mins = (now.getHours() - DAY_START) * 60 + now.getMinutes();
   if (mins < 0 || mins > (DAY_END - DAY_START) * 60) return null;
   return (
     <div ref={ref} className="absolute left-0 right-0 z-20 pointer-events-none" style={{ top: mins * PX_PER_MIN }}>
-      <div className="h-px bg-danger" />
-      <div className="absolute -left-1 -top-1 w-2 h-2 rounded-full bg-danger" />
+      <div className="h-[1.5px] bg-brand" />
+      {dot && <div className="absolute -left-[3px] -top-[3px] w-[7px] h-[7px] rounded-full bg-brand" />}
     </div>
   );
 }
@@ -165,7 +170,7 @@ function AppointmentsInner() {
     try {
       const updated = await api.updateAppointment(a.id, { status, ...extra });
       setSelected((cur: any) => (cur?.id === a.id ? updated : cur));
-      toast(`${a.patient_name || "Appointment"} — ${titleCase(status)}`, "success");
+      toast(`${a.patient_name || "Appointment"}: ${statusLabel(status).toLowerCase()}`, "success");
     } catch (e: any) {
       toast(e.message, "error");
     }
@@ -197,58 +202,64 @@ function AppointmentsInner() {
   return (
     <div>
       <PageHeader
-        eyebrow={view === "day" ? dayLabel(day) : "Week view"}
         title="Appointments"
-        description={view === "day"
-          ? day.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
-          : `Week of ${formatDate(rangeStart)}`}
         actions={
-          <>
-            <div className="flex items-center border border-line rounded-lg bg-surface overflow-hidden h-9">
-              <button onClick={() => setDay((d) => addDays(d, view === "week" ? -7 : -1))} aria-label="Previous" className="px-2 h-full text-muted hover:text-ink hover:bg-paper"><ChevronLeft size={16} /></button>
-              <input
-                type="date"
-                aria-label="Go to date"
-                value={dateKey(day)}
-                onChange={(e) => {
-                  const [y, m, d] = e.target.value.split("-").map(Number);
-                  if (y && m && d) setDay(new Date(y, m - 1, d));
-                }}
-                className="font-mono text-xs px-2 h-full bg-transparent text-ink border-x border-line focus:outline-none"
-              />
-              <button onClick={() => setDay((d) => addDays(d, view === "week" ? 7 : 1))} aria-label="Next" className="px-2 h-full text-muted hover:text-ink hover:bg-paper"><ChevronRight size={16} /></button>
-            </div>
-            <Button variant="outline" onClick={() => setDay(new Date())}>Today</Button>
-            <Segmented label="Calendar view" value={view} onChange={setView} options={[["day", "Day"], ["week", "Week"]]} />
-            {doctors.length > 1 && (
-              <select
-                aria-label="Filter by doctor"
-                value={doctorFilter}
-                onChange={(e) => setDoctorFilter(e.target.value)}
-                className="text-sm border border-line rounded-lg px-3 h-9 bg-surface text-ink"
-              >
-                <option value="all">All doctors</option>
-                {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-              </select>
-            )}
-            <Button variant="outline" size="icon" title="Print day sheet" aria-label="Print day sheet" onClick={() => printDaySheet(day, dayAppts)}><Printer size={16} /></Button>
-            <Button onClick={() => setBooking({ start: isToday ? undefined : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10) })}>
-              <Plus size={16} /> Appointment
-            </Button>
-          </>
+          <Button onClick={() => setBooking({ start: isToday ? undefined : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10) })}>
+            <Plus size={16} /> New appointment
+          </Button>
         }
       />
 
+      <div className="flex flex-wrap items-center gap-2 mb-4">
+        <Button variant="outline" onClick={() => setDay(new Date())} disabled={isToday && view === "day"}>Today</Button>
+        <div className="flex items-center">
+          <Button variant="ghost" size="icon" onClick={() => setDay((d) => addDays(d, view === "week" ? -7 : -1))} aria-label={view === "week" ? "Previous week" : "Previous day"}><ChevronLeft size={18} /></Button>
+          <Button variant="ghost" size="icon" onClick={() => setDay((d) => addDays(d, view === "week" ? 7 : 1))} aria-label={view === "week" ? "Next week" : "Next day"}><ChevronRight size={18} /></Button>
+        </div>
+        <label className="relative flex items-center gap-2 cursor-pointer rounded-md px-1.5 h-8 hover:bg-ink/[0.04]">
+          <span className="text-[15px] font-semibold text-ink">
+            {view === "day"
+              ? day.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
+              : `${rangeStart.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} – ${addDays(rangeStart, 6).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`}
+          </span>
+          <input
+            type="date"
+            aria-label="Go to date"
+            value={dateKey(day)}
+            onChange={(e) => {
+              const [y, m, d] = e.target.value.split("-").map(Number);
+              if (y && m && d) setDay(new Date(y, m - 1, d));
+            }}
+            onClick={(e) => (e.currentTarget as any).showPicker?.()}
+            className="absolute inset-0 opacity-0 cursor-pointer"
+          />
+        </label>
+        <div className="flex-1" />
+        {doctors.length > 1 && (
+          <select
+            aria-label="Filter by doctor"
+            value={doctorFilter}
+            onChange={(e) => setDoctorFilter(e.target.value)}
+            className="text-[13px] border rounded-md px-2.5 h-8 bg-surface text-ink"
+          >
+            <option value="all">All doctors</option>
+            {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+          </select>
+        )}
+        <Segmented label="Calendar view" value={view} onChange={setView} options={[["day", "Day"], ["week", "Week"]]} />
+        <Button variant="outline" size="icon" title="Print day sheet" aria-label="Print day sheet" onClick={() => printDaySheet(day, dayAppts)}><Printer size={16} /></Button>
+      </div>
+
       {doctors.length === 0 && !loading && (
         <p className="text-sm text-ink mb-4 bg-warning/10 border border-warning/20 px-4 py-3 rounded-lg">
-          No doctors yet. An admin needs to add one under <Link href="/staff" className="text-clinical underline">Staff List</Link> before appointments can be booked.
+          No doctors yet. An admin needs to add one under <Link href="/staff" className="text-clinical underline">Staff</Link> before appointments can be booked.
         </p>
       )}
       {error && <p className="text-sm text-danger mb-4">{error}</p>}
 
       {view === "day" && (
         <>
-          <div className="flex flex-wrap gap-x-6 gap-y-2 mb-4 text-sm">
+          <div className="flex flex-wrap gap-x-5 gap-y-1 mb-3 text-[13px]">
             {[
               ["Booked", counts.total, "text-ink"],
               ["Waiting", counts.waiting, "text-warning"],
@@ -257,20 +268,20 @@ function AppointmentsInner() {
               ["No-show", counts.noShow, "text-danger"],
             ].map(([label, n, tone]) => (
               <span key={label as string} className="flex items-baseline gap-1.5">
-                <span className={`font-mono text-base font-medium ${tone}`}>{n as number}</span>
+                <span className={`tabular-nums font-semibold ${(n as number) ? tone : "text-faint"}`}>{n as number}</span>
                 <span className="text-muted">{label}</span>
               </span>
             ))}
           </div>
 
-          <div className="border border-line rounded-xl bg-surface shadow-card overflow-x-auto">
+          <div data-cal-scroll className="border border-line rounded-xl bg-surface overflow-auto max-h-[calc(100vh-15.5rem)] min-h-[420px] relative">
             <div className="flex min-w-fit">
               {/* Hour gutter */}
-              <div className="w-16 shrink-0 border-r border-line">
-                <div className="h-10 border-b border-line" />
+              <div className="w-16 shrink-0 border-r border-line sticky left-0 z-30 bg-surface">
+                <div className="h-11 border-b border-line sticky top-0 bg-surface z-10" />
                 <div className="relative" style={{ height: GRID_HEIGHT }}>
                   {Array.from({ length: DAY_END - DAY_START }, (_, i) => (
-                    <div key={i} className="absolute right-2 text-[11px] text-muted -translate-y-1/2" style={{ top: i * 60 * PX_PER_MIN }}>
+                    <div key={i} className="absolute right-2 text-2xs text-faint tabular-nums -translate-y-1/2" style={{ top: i * 60 * PX_PER_MIN }}>
                       {i === 0 ? "" : formatTime(new Date(2000, 0, 1, DAY_START + i))}
                     </div>
                   ))}
@@ -281,8 +292,10 @@ function AppointmentsInner() {
                 const colAppts = dayAppts.filter((a) => doc.id === "_none" || a.doctor_id === doc.id);
                 return (
                   <div key={doc.id} className="flex-1 min-w-[220px] border-r border-line last:border-r-0">
-                    <div className="h-10 border-b border-line px-3 flex items-center text-sm font-medium text-ink truncate">
-                      {doc.name}
+                    <div className="h-11 border-b border-line px-3 flex items-center gap-2 sticky top-0 z-20 bg-surface">
+                      {doc.id !== "_none" && <Avatar name={doc.name} size={22} />}
+                      <span className="text-[13px] font-medium text-ink truncate">{doc.name}</span>
+                      <span className="ml-auto text-xs text-faint tabular-nums">{colAppts.filter((a) => a.status !== "cancelled").length || ""}</span>
                     </div>
                     <div
                       className="relative cursor-copy"
@@ -293,7 +306,7 @@ function AppointmentsInner() {
                       onClick={(e) => clickEmptySlot(e, doc.id === "_none" ? undefined : doc.id)}
                       title="Click an empty slot to book"
                     >
-                      {isToday && <NowLine scrollIntoView={colIndex === 0} />}
+                      {isToday && <NowLine scrollIntoView={colIndex === 0} dot={colIndex === 0} />}
                       {colAppts.map((a) => {
                         const top = minutesFromDayStart(a.start_time);
                         if (top < 0 || top >= (DAY_END - DAY_START) * 60) return null;
@@ -303,14 +316,15 @@ function AppointmentsInner() {
                           <button
                             key={a.id}
                             onClick={() => setSelected(a)}
-                            className={`absolute left-1 right-1 z-10 rounded-md border-l-4 border px-2 text-left overflow-hidden hover:shadow-panel hover:z-30 transition-shadow ${BLOCK[a.status] || BLOCK.scheduled} ${compact ? "py-0.5" : "py-1.5"}`}
+                            className={`absolute left-1 right-1.5 z-10 rounded-[5px] border border-l-[3px] px-2 text-left overflow-hidden hover:shadow-panel hover:z-30 transition-shadow ${BLOCK[a.status] || BLOCK.scheduled} ${compact ? "py-0" : "py-1"}`}
                             style={{ top: top * PX_PER_MIN + 1, height: mins * PX_PER_MIN - 2 }}
                           >
-                            <p className={`font-semibold truncate ${compact ? "text-[11px]" : "text-xs"}`}>
-                              {formatTime(a.start_time)} · {a.patient_name || "Patient"}
+                            <p className="truncate text-xs leading-[1.1rem]">
+                              <span className="font-semibold">{a.patient_name || "Patient"}</span>
+                              <span className="opacity-60 tabular-nums"> {formatTime(a.start_time)}</span>
                               {a.no_show_risk_score > 0.6 && <span title="High no-show risk" className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-danger align-middle" />}
                             </p>
-                            {!compact && <p className="text-[11px] opacity-70 truncate">{a.reason || "Appointment"}</p>}
+                            {!compact && <p className="text-xs opacity-65 truncate leading-4">{a.reason || "Appointment"}</p>}
                           </button>
                         );
                       })}
@@ -323,8 +337,8 @@ function AppointmentsInner() {
 
           {offGrid.length > 0 && (
             <div className="mt-4">
-              <p className="text-xs text-muted uppercase tracking-wider mb-2">Outside clinic hours</p>
-              <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
+              <p className="text-xs text-muted mb-2">Outside clinic hours</p>
+              <div className="border border-line rounded-xl bg-surface divide-y divide-line">
                 {offGrid.map((a) => (
                   <button key={a.id} onClick={() => setSelected(a)} className="w-full text-left px-5 py-3 flex items-center justify-between text-sm hover:bg-paper">
                     <span className="text-ink font-medium">{formatTime(a.start_time)} · {a.patient_name}</span>
@@ -344,23 +358,23 @@ function AppointmentsInner() {
             const list = filtered.filter((a) => dateKey(new Date(a.start_time)) === dateKey(d) && a.status !== "cancelled");
             const today = dateKey(d) === dateKey(new Date());
             return (
-              <div key={i} className={`border rounded-xl bg-surface shadow-card min-h-[10rem] ${today ? "border-clinical/50" : "border-line"}`}>
+              <div key={i} className={`border rounded-xl bg-surface min-h-[10rem] ${today ? "border-clinical/45" : "border-line"}`}>
                 <button
                   onClick={() => { setDay(d); setView("day"); }}
                   className="w-full px-3 py-2 border-b border-line text-left hover:bg-paper"
                 >
-                  <p className={`text-xs uppercase tracking-wide ${today ? "text-clinical font-semibold" : "text-muted"}`}>
+                  <p className={`text-xs ${today ? "text-clinical font-semibold" : "text-muted"}`}>
                     {d.toLocaleDateString("en-IN", { weekday: "short" })}
                   </p>
-                  <p className="text-lg font-serif font-semibold text-ink">{d.getDate()}</p>
+                  <p className="text-lg font-semibold text-ink tabular-nums">{d.getDate()}</p>
                 </button>
                 <div className="p-1.5 space-y-1">
-                  {list.length === 0 && <p className="text-[11px] text-muted px-1.5 py-1">—</p>}
+                  {list.length === 0 && <p className="text-xs text-faint px-1.5 py-1">Free</p>}
                   {list.map((a) => (
                     <button key={a.id} onClick={() => setSelected(a)}
-                      className={`w-full text-left rounded-md border-l-4 border px-2 py-1 ${BLOCK[a.status] || BLOCK.scheduled}`}>
-                      <p className="text-[11px] font-semibold truncate">{formatTime(a.start_time)}</p>
-                      <p className="text-[11px] truncate">{a.patient_name}</p>
+                      className={`w-full text-left rounded-[5px] border border-l-[3px] px-2 py-1 ${BLOCK[a.status] || BLOCK.scheduled}`}>
+                      <p className="text-xs font-semibold truncate">{a.patient_name}</p>
+                      <p className="text-xs opacity-60 tabular-nums">{formatTime(a.start_time)}</p>
                     </button>
                   ))}
                 </div>
@@ -404,12 +418,10 @@ function AppointmentsInner() {
         {selected && (
           <div className="space-y-6">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-semibold text-lg">
-                {(selected.patient_name || "?").charAt(0)}
-              </div>
+              <Avatar name={selected.patient_name} size={40} />
               <div className="min-w-0">
-                <Link href={`/patients/${selected.patient_id}`} className="font-semibold text-ink hover:text-clinical truncate block">
-                  {selected.patient_name || "Patient"} →
+                <Link href={`/patients/${selected.patient_id}`} className="font-semibold text-ink hover:underline underline-offset-2 truncate block">
+                  {selected.patient_name || "Patient"}
                 </Link>
                 <p className="text-xs text-muted">{selected.patient_phone}</p>
               </div>
@@ -417,46 +429,43 @@ function AppointmentsInner() {
 
             {selected.patient_phone && (
               <div className="grid grid-cols-2 gap-2">
-                <a href={`tel:+${phoneForLinks(selected.patient_phone)}`}
-                  className="border border-line rounded-md py-2 text-sm text-center text-ink hover:bg-paper">
-                  📞 Call
-                </a>
-                <a href={`https://wa.me/${phoneForLinks(selected.patient_phone)}?text=${encodeURIComponent(reminderText(selected))}`}
-                  target="_blank" rel="noreferrer"
-                  className="border border-line rounded-md py-2 text-sm text-center text-ink hover:bg-paper">
-                  💬 WhatsApp reminder
-                </a>
+                <Button asChild variant="outline"><a href={`tel:+${phoneForLinks(selected.patient_phone)}`}><Phone size={15} /> Call</a></Button>
+                <Button asChild variant="outline">
+                  <a href={`https://wa.me/${phoneForLinks(selected.patient_phone)}?text=${encodeURIComponent(reminderText(selected))}`} target="_blank" rel="noreferrer">
+                    <MessageCircle size={15} /> WhatsApp reminder
+                  </a>
+                </Button>
               </div>
             )}
 
             <dl className="grid grid-cols-2 gap-4 text-sm">
               <div>
-                <dt className="text-xs text-muted uppercase">When</dt>
+                <dt className="text-xs text-muted">When</dt>
                 <dd className="text-ink">{dayLabel(selected.start_time)}, {formatTime(selected.start_time)}–{formatTime(selected.end_time)}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted uppercase">Doctor</dt>
-                <dd className="text-ink">{selected.doctor_name || "—"}</dd>
+                <dt className="text-xs text-muted">Doctor</dt>
+                <dd className="text-ink">{selected.doctor_name || "Not set"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted uppercase">Treatment</dt>
-                <dd className="text-ink">{selected.reason || "—"}</dd>
+                <dt className="text-xs text-muted">Treatment</dt>
+                <dd className="text-ink">{selected.reason || "Not set"}</dd>
               </div>
               <div>
-                <dt className="text-xs text-muted uppercase">Status</dt>
+                <dt className="text-xs text-muted">Status</dt>
                 <dd><StatusBadge status={selected.status} /></dd>
               </div>
             </dl>
 
             {selected.notes && (
               <div>
-                <p className="text-xs text-muted uppercase mb-1">Notes</p>
+                <p className="text-xs text-muted mb-1">Notes</p>
                 <p className="text-sm text-ink whitespace-pre-wrap">{selected.notes}</p>
               </div>
             )}
             {selected.cancellation_reason && (
               <div>
-                <p className="text-xs text-muted uppercase mb-1">Cancellation reason</p>
+                <p className="text-xs text-muted mb-1">Cancellation reason</p>
                 <p className="text-sm text-ink">{selected.cancellation_reason}</p>
               </div>
             )}
@@ -478,7 +487,7 @@ function AppointmentsInner() {
 
             {INTEGRATIONS_ENABLED && !["cancelled", "completed"].includes(selected.status) && (
               <div>
-                <p className="text-xs text-muted uppercase mb-2">Automated reminder (Twilio)</p>
+                <p className="text-xs text-muted mb-2">Automated reminder (Twilio)</p>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("whatsapp")}>WhatsApp</Button>
                   <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("sms")}>SMS</Button>
@@ -514,7 +523,7 @@ function AppointmentsInner() {
         <div className="flex flex-wrap gap-1.5 mb-2">
           {["Patient requested", "Patient unwell", "Doctor unavailable", "Rescheduling"].map((r) => (
             <button key={r} type="button" onClick={() => setCancelReason(r)}
-              className={`px-2.5 py-1 rounded-full border text-xs ${cancelReason === r ? "border-clinical bg-clinical/10 text-clinical" : "border-line text-muted"}`}>
+              className={`px-2.5 h-7 rounded-md border text-xs ${cancelReason === r ? "border-clinical/40 bg-clinical/[0.08] text-clinical" : "border-line text-muted hover:text-ink hover:border-lineStrong"}`}>
               {r}
             </button>
           ))}

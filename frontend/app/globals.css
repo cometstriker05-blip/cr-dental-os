@@ -9,50 +9,59 @@
    themes automatically with zero per-page changes.
 --------------------------------------------------------------------------- */
 :root {
-  /* Porcelain & Operatory — see docs in NavShell. RGB channels so Tailwind can
-     apply opacity (bg-primary/10). */
-  --color-ink: 20 32 30;          /* #14201E teal-charcoal */
-  --color-paper: 245 247 246;     /* #F5F7F6 porcelain canvas */
+  /* Warm neutrals with one clinical accent. Ink does the heavy lifting (primary
+     buttons, headings); teal marks selection, links and focus; CR red is kept
+     for the logo mark so the brand shows without shouting on every button. */
+  --color-ink: 28 28 26;          /* #1C1C1A */
+  --color-paper: 244 244 242;     /* #F4F4F2 canvas behind the work panel */
   --color-surface: 255 255 255;
-  --color-line: 226 231 229;      /* #E2E7E5 hairline */
-  --color-muted: 104 118 115;     /* #687673 */
-  --color-primary: 198 46 39;     /* #C62E27 CR brand red — logo + primary actions */
-  --color-primaryDark: 164 32 26;
-  --color-clinical: 14 107 100;   /* #0E6B64 surgical teal — navigation, selection */
-  --color-accent: 176 112 52;
-  --color-success: 22 142 94;
-  --color-warning: 191 125 8;
-  --color-danger: 205 55 66;
-  --color-brandDark: 13 27 25;    /* #0D1B19 operatory sidebar */
+  --color-line: 232 232 228;      /* #E8E8E4 hairline */
+  --color-lineStrong: 214 214 209;
+  --color-muted: 107 107 102;     /* #6B6B66 secondary text */
+  --color-faint: 154 154 148;     /* tertiary text, placeholders */
+  --color-primary: 28 28 26;      /* primary actions are ink */
+  --color-primaryDark: 58 58 54;
+  --color-onPrimary: 255 255 255;
+  --color-brand: 198 46 39;       /* #C62E27 CR Dental red — logo only */
+  --color-clinical: 13 110 102;   /* #0D6E66 teal — selection, links, focus */
+  --color-accent: 166 104 40;
+  --color-success: 21 128 61;
+  --color-warning: 180 110 0;
+  --color-danger: 200 40 50;
+  --color-brandDark: 28 28 26;
 }
 
 .dark {
-  --color-ink: 229 236 234;
-  --color-paper: 11 17 16;
-  --color-surface: 19 27 26;
-  --color-line: 36 48 46;
-  --color-muted: 132 148 145;
-  --color-primary: 232 86 78;
-  --color-primaryDark: 206 62 54;
-  --color-clinical: 64 186 170;
+  --color-ink: 236 236 232;
+  --color-paper: 14 14 13;
+  --color-surface: 24 24 22;
+  --color-line: 44 44 41;
+  --color-lineStrong: 62 62 58;
+  --color-muted: 160 160 153;
+  --color-faint: 112 112 106;
+  --color-primary: 236 236 232;
+  --color-primaryDark: 205 205 200;
+  --color-onPrimary: 24 24 22;
+  --color-brand: 232 86 78;
+  --color-clinical: 70 190 174;
   --color-accent: 214 150 92;
-  --color-success: 52 196 136;
+  --color-success: 74 200 130;
   --color-warning: 232 176 52;
-  --color-danger: 238 98 108;
-  --color-brandDark: 8 14 13;
+  --color-danger: 240 100 108;
+  --color-brandDark: 14 14 13;
 }
 
 /* Frosted top bar */
 .glass {
-  background-color: rgb(var(--color-paper) / 0.82);
+  background-color: rgb(var(--color-surface) / 0.85);
   backdrop-filter: saturate(140%) blur(10px);
   -webkit-backdrop-filter: saturate(140%) blur(10px);
 }
-.dark .shadow-card {
-  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.02);
-}
 .dark .shadow-panel {
-  box-shadow: 0 24px 60px -18px rgba(0, 0, 0, 0.7);
+  box-shadow: 0 0 0 1px rgb(255 255 255 / 0.04), 0 24px 60px -18px rgba(0, 0, 0, 0.7);
+}
+.dark .shadow-xs {
+  box-shadow: none;
 }
 
 html, body {
@@ -69,16 +78,66 @@ html.dark {
 
 @layer base {
   h1, h2, h3 {
-    font-family: var(--font-display), ui-sans-serif, system-ui, sans-serif;
-    letter-spacing: -0.02em;
+    letter-spacing: -0.011em;
   }
   body {
-    font-feature-settings: "ss01", "cv11";
+    /* Inter with single-storey a and curly quotes; figures that must align use tabular-nums. */
+    font-feature-settings: "cv11", "ss03";
     -webkit-font-smoothing: antialiased;
+    text-rendering: optimizeLegibility;
   }
-  * {
-    transition-property: background-color, border-color;
-    transition-duration: 150ms;
+  ::selection {
+    background: rgb(var(--color-clinical) / 0.18);
+  }
+  a, button, input, select, textarea {
+    transition-property: background-color, border-color, color, box-shadow, opacity;
+    transition-duration: 120ms;
+  }
+  ::placeholder {
+    color: rgb(var(--color-faint));
+    opacity: 1;
+  }
+
+  /* Form fields: one look everywhere, including the many plain <input>s. */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]),
+  select,
+  textarea {
+    border-color: rgb(var(--color-line));
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):hover,
+  select:hover,
+  textarea:hover {
+    border-color: rgb(var(--color-lineStrong));
+  }
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]):not([type="file"]):focus,
+  select:focus,
+  textarea:focus {
+    outline: none;
+    border-color: rgb(var(--color-clinical));
+    box-shadow: 0 0 0 3px rgb(var(--color-clinical) / 0.14);
+  }
+  select {
+    appearance: none;
+    -webkit-appearance: none;
+    padding-right: 2rem !important;
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='16' height='16' viewBox='0 0 24 24' fill='none' stroke='%239A9A94' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='m7 10 5 5 5-5'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 0.55rem center;
+    background-size: 1rem;
+  }
+  input[type="checkbox"], input[type="radio"] {
+    accent-color: rgb(var(--color-clinical));
+  }
+  input[type="date"]::-webkit-calendar-picker-indicator,
+  input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+  input[type="time"]::-webkit-calendar-picker-indicator {
+    opacity: 0.45;
+    cursor: pointer;
+  }
+  .dark input[type="date"]::-webkit-calendar-picker-indicator,
+  .dark input[type="datetime-local"]::-webkit-calendar-picker-indicator,
+  .dark input[type="time"]::-webkit-calendar-picker-indicator {
+    filter: invert(1);
   }
   /* Accessible, consistent keyboard focus across every interactive element.
      Uses :focus-visible so mouse clicks don't show a ring but Tab does. */
@@ -88,9 +147,8 @@ html.dark {
   select:focus-visible,
   textarea:focus-visible,
   [tabindex]:focus-visible {
-    outline: 2px solid rgb(var(--color-clinical));
+    outline: 2px solid rgb(var(--color-clinical) / 0.7);
     outline-offset: 2px;
-    border-radius: 4px;
   }
 }
 
@@ -156,7 +214,7 @@ html.dark {
 }
 
 @keyframes popIn {
-  from { opacity: 0; transform: translateY(6px) scale(0.98); }
+  from { opacity: 0; transform: translateY(4px); }
   to { opacity: 1; transform: translateY(0) scale(1); }
 }
 .animate-pop {

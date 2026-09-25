@@ -40,7 +40,7 @@ const RX_TEMPLATES: { label: string; line: string; avoidIf?: RegExp }[] = [
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
     <div className="min-w-[7rem]">
-      <p className="text-[10px] uppercase tracking-wider text-muted">{label}</p>
+      <p className="text-xsr text-muted">{label}</p>
       <p className={`text-sm font-medium ${tone || "text-ink"}`}>{value}</p>
     </div>
   );
@@ -292,19 +292,19 @@ export default function PatientDetailPage() {
           <div className="mt-4 grid gap-2 sm:grid-cols-3">
             {patient.allergies && (
               <div className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider font-semibold text-danger">⚠ Allergies</p>
+                <p className="text-xsr font-semibold text-danger">⚠ Allergies</p>
                 <p className="text-sm text-ink">{patient.allergies}</p>
               </div>
             )}
             {patient.medical_history && (
               <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider font-semibold text-warning">Medical</p>
+                <p className="text-xsr font-semibold text-warning">Medical</p>
                 <p className="text-sm text-ink">{patient.medical_history}</p>
               </div>
             )}
             {patient.current_medications && (
               <div className="rounded-lg border border-line bg-paper px-3 py-2">
-                <p className="text-[10px] uppercase tracking-wider font-semibold text-muted">Medications</p>
+                <p className="text-xsr font-semibold text-muted">Medications</p>
                 <p className="text-sm text-ink">{patient.current_medications}</p>
               </div>
             )}
@@ -398,12 +398,12 @@ export default function PatientDetailPage() {
             <Odontogram chartEntries={chart} onToothClick={openToothPanel} selectedTooth={panelOpen ? selectedTooth : null} />
             {chart.length > 0 && (
               <div className="mt-5 pt-4 border-t border-line">
-                <p className="text-[11px] uppercase tracking-[0.12em] text-muted mb-2">Findings</p>
+                <p className="text-xs text-muted mb-2">Findings</p>
                 <div className="grid sm:grid-cols-2 gap-x-6 max-h-56 overflow-y-auto">
                   {chartByTooth.map((c) => (
                     <button key={c.id} onClick={() => openToothPanel(c.tooth_number)}
                       className="flex items-center gap-3 text-sm py-1.5 text-left hover:text-clinical border-b border-line/60">
-                      <span className="font-mono text-xs w-7 shrink-0 text-ink">{c.tooth_number}</span>
+                      <span className="tabular-nums text-xs w-7 shrink-0 text-ink">{c.tooth_number}</span>
                       <span className="flex-1 truncate">{titleCase(c.condition)}{c.notes ? <span className="text-muted"> — {c.notes}</span> : null}</span>
                       <span className="text-xs text-muted shrink-0">{formatDate(c.recorded_at)}</span>
                     </button>
@@ -431,7 +431,7 @@ export default function PatientDetailPage() {
                   <p className="text-sm text-ink whitespace-pre-wrap">{n.note}</p>
                   {n.prescription && (
                     <div className="mt-3 pt-3 border-t border-line">
-                      <p className="text-[10px] uppercase tracking-wider text-muted mb-1">℞ Prescription</p>
+                      <p className="text-xsr text-muted mb-1">℞ Prescription</p>
                       <p className="text-sm text-ink whitespace-pre-wrap">{n.prescription}</p>
                     </div>
                   )}
@@ -544,7 +544,7 @@ export default function PatientDetailPage() {
               return (
                 <div key={i.id} className="px-5 py-3 flex items-center gap-4 text-sm">
                   <Link href={`/billing?invoice=${i.id}`} className="flex-1 min-w-0 hover:text-clinical">
-                    <span className="text-ink font-mono text-xs">{i.invoice_number}</span>
+                    <span className="text-ink tabular-nums text-xs">{i.invoice_number}</span>
                     <span className="text-muted text-xs ml-2">{formatDate(i.created_at)}</span>
                     <p className="text-xs text-muted truncate">{(i.items || []).map((it: any) => it.description).join(", ")}</p>
                   </Link>
@@ -565,7 +565,7 @@ export default function PatientDetailPage() {
               className="border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink">
               {DOC_CATEGORIES.map((c) => <option key={c} value={c}>{c === "opg" ? "OPG" : c === "xray" ? "X-ray" : titleCase(c)}</option>)}
             </select>
-            <label className={`text-sm bg-primary text-white px-4 py-2 rounded-lg cursor-pointer hover:bg-primaryDark ${uploading ? "opacity-50 pointer-events-none" : ""}`}>
+            <label className={`text-sm bg-primary text-onPrimary px-4 py-2 rounded-lg cursor-pointer hover:bg-primaryDark ${uploading ? "opacity-50 pointer-events-none" : ""}`}>
               {uploading ? "Uploading…" : "Upload file / X-ray"}
               <input type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadDoc(f); e.target.value = ""; }} />
             </label>
@@ -590,7 +590,7 @@ export default function PatientDetailPage() {
                     <div className="p-2.5">
                       <p className="text-xs text-ink font-medium truncate" title={d.filename}>{d.filename}</p>
                       <div className="flex items-center justify-between mt-1">
-                        <span className="text-[10px] uppercase tracking-wider text-clinical bg-clinical/10 px-1.5 py-0.5 rounded">{d.category}</span>
+                        <span className="text-xsr text-clinical bg-clinical/10 px-1.5 py-0.5 rounded">{d.category}</span>
                         <button onClick={() => deleteDoc(d.id)} className="text-[10px] text-danger hover:underline">Delete</button>
                       </div>
                     </div>
@@ -628,7 +628,7 @@ export default function PatientDetailPage() {
           </div>
           {selectedTooth !== null && chart.some((c) => c.tooth_number === selectedTooth) && (
             <div>
-              <p className="text-xs text-muted uppercase mb-2">History</p>
+              <p className="text-xs text-muted mb-2">History</p>
               <ul className="space-y-1.5">
                 {chartByTooth.filter((c) => c.tooth_number === selectedTooth).map((c) => (
                   <li key={c.id} className="text-xs"><span className="text-muted">{formatDate(c.recorded_at)}</span> · <span className="text-ink">{titleCase(c.condition)}</span>{c.notes ? <span className="text-muted"> — {c.notes}</span> : null}</li>
@@ -664,7 +664,7 @@ export default function PatientDetailPage() {
               })}
             </div>
             <textarea id="note-rx" rows={5} value={noteForm.prescription} onChange={(e) => setNoteForm({ ...noteForm, prescription: e.target.value })}
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink font-mono" />
+              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink tabular-nums" />
             {rxClashes.length > 0 && (
               <p role="alert" className="text-sm text-danger mt-2">
                 ⚠ This prescription includes {rxClashes.map((c) => c.label).join(", ")}, which may conflict with the patient's recorded allergy ({patient.allergies}).
@@ -685,7 +685,7 @@ export default function PatientDetailPage() {
           </div>
           <input placeholder="Notes (optional)" aria-label="Notes" value={planForm.notes} onChange={(e) => setPlanForm({ ...planForm, notes: e.target.value })}
             className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink" />
-          <p className="text-xs font-medium text-muted uppercase tracking-wider pt-1">Procedures &amp; estimates</p>
+          <p className="text-xs font-medium text-mutedr pt-1">Procedures &amp; estimates</p>
           {planForm.items.map((it, idx) => (
             <div key={idx} className="grid grid-cols-2 sm:grid-cols-6 gap-2">
               <input placeholder="Procedure" aria-label="Procedure" value={it.description}
