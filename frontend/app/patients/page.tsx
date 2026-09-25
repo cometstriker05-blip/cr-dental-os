@@ -92,7 +92,7 @@ function PatientsInner() {
           const age = ageFrom(p.date_of_birth);
           const meta = [p.phone, age != null ? `${age} yrs` : null, p.gender].filter(Boolean).join(" · ");
           return (
-            <Link key={p.id} href={`/patients/${p.id}`} className="px-5 py-3.5 flex items-center gap-4 hover:bg-paper transition-colors">
+            <Link key={p.id} href={`/patients/${p.id}`} className="px-4 sm:px-5 py-3.5 flex items-center gap-3 sm:gap-4 hover:bg-paper transition-colors">
               <div className="w-10 h-10 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-semibold text-sm shrink-0">
                 {p.full_name.charAt(0).toUpperCase()}
               </div>
@@ -116,8 +116,8 @@ function PatientsInner() {
                   <p className="text-muted">New patient</p>
                 )}
               </div>
-              <div className="text-right text-xs w-24 shrink-0">
-                {p.balance_due > 0 ? <p className="text-warning font-medium">{formatINR(p.balance_due)} due</p> : <p className="text-muted/60">—</p>}
+              <div className={`text-right text-xs sm:w-24 shrink-0 ${p.balance_due > 0 ? "" : "hidden sm:block"}`}>
+                {p.balance_due > 0 ? <p className="text-warning font-medium whitespace-nowrap">{formatINR(p.balance_due)} due</p> : <p className="text-muted/60">—</p>}
               </div>
             </Link>
           );

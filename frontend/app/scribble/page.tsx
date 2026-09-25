@@ -2,6 +2,9 @@
 
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { Eraser, Undo2 } from "lucide-react";
+import PageHeader from "@/components/PageHeader";
+import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
 import ScribbleCanvas, { type ScribbleCanvasHandle } from "@/components/ScribbleCanvas";
 import { useToast } from "@/components/Toast";
@@ -192,19 +195,20 @@ export default function ScribblePage() {
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
-        <div>
-          <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink">Scribble</h2>
-          <p className="text-sm text-muted">Write a patient like the diary — pause, and it&apos;s added automatically.</p>
-        </div>
-        <div className="flex items-center gap-2">
-          <button onClick={() => canvasRef.current?.undo()} className="text-xs border border-line rounded-md px-3 py-1.5 text-ink hover:bg-paper">Undo stroke</button>
-          <button onClick={() => { canvasRef.current?.clear(); setReview(null); setError(null); setStatus("idle"); }} className="text-xs border border-line rounded-md px-3 py-1.5 text-ink hover:bg-paper">Clear</button>
-          <button onClick={() => recognize()} disabled={status === "reading"} className="text-xs bg-primary text-white rounded-md px-3 py-1.5 hover:bg-primaryDark disabled:opacity-60">
-            {status === "reading" ? "Reading…" : "Add now"}
-          </button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Front desk"
+        title="Handwritten diary"
+        description="Write a walk-in the way you would in the paper diary — pause, and the patient is added automatically."
+        actions={
+          <>
+            <Button variant="outline" onClick={() => canvasRef.current?.undo()}><Undo2 size={16} /> Undo stroke</Button>
+            <Button variant="outline" onClick={() => { canvasRef.current?.clear(); setReview(null); setError(null); setStatus("idle"); }}><Eraser size={16} /> Clear</Button>
+            <Button onClick={() => recognize()} disabled={status === "reading"}>
+              {status === "reading" ? "Reading…" : "Add now"}
+            </Button>
+          </>
+        }
+      />
 
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
         {/* whiteboard */}

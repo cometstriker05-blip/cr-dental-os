@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { setClinic } from "@/lib/clinic";
+import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/Toast";
@@ -479,8 +480,7 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink mb-1">Settings</h2>
-      <p className="text-sm text-muted mb-8">Clinic details and connected services. Changes take effect immediately.</p>
+      <PageHeader eyebrow="Admin" title="Settings" description="Clinic details and connected services. Changes take effect immediately." />
 
       <ClinicProfileCard canEdit={me?.role === "admin"} />
 

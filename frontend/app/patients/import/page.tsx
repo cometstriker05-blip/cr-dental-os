@@ -4,6 +4,22 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { AI_ENABLED } from "@/lib/config";
+import { Download } from "lucide-react";
+import PageHeader from "@/components/PageHeader";
+import Segmented from "@/components/Segmented";
+import FileDrop from "@/components/FileDrop";
+import { Button } from "@/components/ui/button";
+
+const CSV_TEMPLATE =
+  "full_name,phone,date_of_birth,gender,email,address,medical_history,dental_history,allergies,current_medications,insurance_provider,insurance_policy_number\n" +
+  "Lakshmi Narayanan,9840012345,1978-04-12,Female,,\"12, 2nd Street, Alapakkam\",Diabetic,RCT 36 in 2021,Penicillin,Metformin,,\n";
+
+function downloadTemplate() {
+  const url = URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: "text/csv" }));
+  const a = Object.assign(document.createElement("a"), { href: url, download: "patients-template.csv" });
+  a.click();
+  URL.revokeObjectURL(url);
+}
 
 const FIELD_LABELS: Record<string, string> = {
   full_name: "Full name",
@@ -29,8 +45,7 @@ function ScanTab() {
   const [error, setError] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
 
-  function handleFileSelect(e: React.ChangeEvent<HTMLInputElement>) {
-    const f = e.target.files?.[0];
+  function handleFileSelect(f: File | null) {
     if (!f) return;
     setFile(f);
     setPreview(URL.createObjectURL(f));
@@ -71,25 +86,21 @@ function ScanTab() {
 
   return (
     <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-      <div className="border border-line rounded-xl bg-surface shadow-card p-5">
+      <div className="border border-line rounded-xl bg-surface p-5">
         <h3 className="text-sm font-medium text-ink mb-3">1. Upload a photo of the old record</h3>
-        <input type="file" accept="image/jpeg,image/png,image/webp" onChange={handleFileSelect} className="text-sm mb-4" />
+        <div className="mb-4"><FileDrop accept="image/jpeg,image/png,image/webp" file={file} onFile={handleFileSelect} hint="JPG, PNG or WebP photo of the case sheet" /></div>
         {preview && (
           <img src={preview} alt="Preview" className="w-full rounded-lg border border-line mb-4 max-h-80 object-contain" />
         )}
         {file && (
-          <button
-            onClick={handleScan}
-            disabled={scanning}
-            className="w-full bg-primary text-white text-sm py-2.5 rounded-md hover:bg-primaryDark disabled:opacity-60"
-          >
-            {scanning ? "Reading document..." : "Scan & extract details"}
-          </button>
+          <Button onClick={handleScan} disabled={scanning} className="w-full">
+            {scanning ? "Reading document…" : "Scan & extract details"}
+          </Button>
         )}
         {error && <p className="text-sm text-danger mt-3">{error}</p>}
       </div>
 
-      <div className="border border-line rounded-xl bg-surface shadow-card p-5">
+      <div className="border border-line rounded-xl bg-surface p-5">
         <h3 className="text-sm font-medium text-ink mb-3">2. Review before saving</h3>
         {!extracted && <p className="text-sm text-muted">Extracted fields will appear here for you to check — nothing is saved automatically.</p>}
         {extracted && (
@@ -148,7 +159,7 @@ function CsvTab() {
   }
 
   return (
-    <div className="border border-line rounded-xl bg-surface shadow-card p-6 max-w-2xl">
+    <div className="border border-line rounded-xl bg-surface p-6 max-w-2xl">
       <h3 className="text-sm font-medium text-ink mb-2">Import patients from a spreadsheet</h3>
       <p className="text-xs text-muted mb-4">
         Upload a CSV with a header row. Required columns: <code className="bg-paper px-1 rounded">full_name</code>,{" "}
@@ -156,21 +167,18 @@ function CsvTab() {
         address, medical_history, dental_history, allergies, current_medications, insurance_provider,
         insurance_policy_number.
       </p>
-      <input
-        type="file"
-        accept=".csv"
-        onChange={(e) => { setFile(e.target.files?.[0] || null); setResult(null); setError(null); }}
-        className="text-sm mb-4"
-      />
-      {file && (
-        <button
-          onClick={handleImport}
-          disabled={importing}
-          className="bg-primary text-white text-sm px-4 py-2.5 rounded-md hover:bg-primaryDark disabled:opacity-60"
-        >
-          {importing ? "Importing..." : "Import patients"}
-        </button>
-      )}
+      <div className="mb-4">
+        <FileDrop accept=".csv" file={file} onFile={(f) => { setFile(f); setResult(null); setError(null); }}
+          hint="CSV exported from Excel or Google Sheets" />
+      </div>
+      <div className="flex flex-wrap gap-2">
+        {file && (
+          <Button onClick={handleImport} disabled={importing}>
+            {importing ? "Importing…" : "Import patients"}
+          </Button>
+        )}
+        <Button variant="outline" onClick={downloadTemplate}><Download size={16} /> Download template</Button>
+      </div>
 
       {error && <p className="text-sm text-danger mt-4">{error}</p>}
 
@@ -203,23 +211,17 @@ export default function ImportPatientsPage() {
 
   return (
     <div>
-      <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink mb-1">Import old patient records</h2>
-      <p className="text-sm text-muted mb-6">
-        {AI_ENABLED
-          ? "Digitize paper records by photo, or bring in a spreadsheet of existing patients."
+      <PageHeader
+        eyebrow="Patients"
+        title="Import old records"
+        description={AI_ENABLED
+          ? "Digitise paper case sheets from a photo, or bring in a spreadsheet of existing patients."
           : "Bring in a spreadsheet of existing patients."}
-      </p>
-
-      {AI_ENABLED && (
-        <div className="flex gap-6 border-b border-line mb-6">
-          <button onClick={() => setTab("scan")} className={`text-sm pb-3 border-b-2 ${tab === "scan" ? "border-clinical text-ink font-medium" : "border-transparent text-muted"}`}>
-            Scan document
-          </button>
-          <button onClick={() => setTab("csv")} className={`text-sm pb-3 border-b-2 ${tab === "csv" ? "border-clinical text-ink font-medium" : "border-transparent text-muted"}`}>
-            Bulk CSV import
-          </button>
-        </div>
-      )}
+        actions={AI_ENABLED && (
+          <Segmented label="Import method" value={tab} onChange={setTab}
+            options={[["scan", "Scan case sheet"], ["csv", "Spreadsheet (CSV)"]] as const} />
+        )}
+      />
 
       {AI_ENABLED && tab === "scan" ? <ScanTab /> : <CsvTab />}
     </div>

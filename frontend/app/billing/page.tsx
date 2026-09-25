@@ -282,7 +282,30 @@ function BillingInner() {
         />
       </div>
 
-      <div className="border border-line rounded-xl bg-surface shadow-card overflow-x-auto">
+      {/* Phones get a compact card list; the table needs more width than a phone has. */}
+      <ul className="sm:hidden border border-line rounded-xl bg-surface divide-y divide-line">
+        {!loading && invoices.length === 0 && (
+          <li className="px-4 py-10 text-center text-sm text-muted">
+            {search ? "No invoices match your search." : tab === "outstanding" ? "Nothing outstanding — all settled." : "No invoices yet."}
+          </li>
+        )}
+        {invoices.map((inv) => (
+          <li key={inv.id}>
+            <button onClick={() => openInvoice(inv)} className="w-full text-left px-4 py-3 flex items-start justify-between gap-3 hover:bg-paper">
+              <div className="min-w-0">
+                <p className="text-sm font-medium text-ink truncate">{inv.patient_name || "—"}</p>
+                <p className="font-mono text-[11px] text-muted">{inv.invoice_number} · {formatDate(inv.created_at)}</p>
+              </div>
+              <div className="text-right shrink-0">
+                <p className="font-mono text-sm text-ink">{formatINR(inv.total)}</p>
+                {balance(inv) > 0 ? <p className="font-mono text-[11px] text-warning">{formatINR(balance(inv))} due</p> : <StatusBadge status={inv.status} />}
+              </div>
+            </button>
+          </li>
+        ))}
+      </ul>
+
+      <div className="hidden sm:block border border-line rounded-xl bg-surface shadow-card overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
             <tr className="text-left text-xs uppercase tracking-wide text-muted border-b border-line">

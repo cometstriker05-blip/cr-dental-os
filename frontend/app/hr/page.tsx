@@ -131,7 +131,7 @@ export default function AttendancePage() {
                 {roster.map((r) => (
                   <tr key={r.user_id}>
                     <td className="px-5 py-3">
-                      <p className="text-ink font-medium">{r.name}</p>
+                      <p className="text-ink font-medium whitespace-nowrap">{r.name}</p>
                       <p className="text-xs text-muted capitalize">{r.role}</p>
                     </td>
                     <td className="px-3 py-3">
@@ -139,7 +139,7 @@ export default function AttendancePage() {
                         <div className="inline-flex rounded-lg bg-ink/[0.05] p-0.5" role="radiogroup" aria-label={`Attendance for ${r.name}`}>
                           {STATUSES.map(([v, label]) => (
                             <button key={v} role="radio" aria-checked={r.status === v} onClick={() => mark(r.user_id, v)}
-                              className={`px-2.5 py-1 rounded-md text-xs font-medium transition-colors ${r.status === v ? TONE[v] : "text-muted hover:text-ink"}`}>
+                              className={`px-2.5 py-1 rounded-md text-xs font-medium whitespace-nowrap transition-colors ${r.status === v ? TONE[v] : "text-muted hover:text-ink"}`}>
                               {label}
                             </button>
                           ))}

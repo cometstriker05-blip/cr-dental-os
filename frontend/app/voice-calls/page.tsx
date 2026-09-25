@@ -1,7 +1,12 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import { PhoneCall } from "lucide-react";
 import { api } from "@/lib/api";
+import PageHeader from "@/components/PageHeader";
+import EmptyState from "@/components/EmptyState";
+import { Button } from "@/components/ui/button";
+import { formatDateTime } from "@/lib/format";
 import StatusBadge from "@/components/StatusBadge";
 import SlideOver from "@/components/SlideOver";
 import Modal from "@/components/Modal";
@@ -94,27 +99,21 @@ export default function VoiceCallsPage() {
 
   return (
     <div>
-      <div className="flex items-start justify-between mb-6 gap-4 flex-wrap">
-        <div>
-          <h2 className="text-4xl md:text-5xl font-serif font-semibold text-ink tracking-tight leading-[1.05]">AI Voice Calls</h2>
-          <p className="text-sm text-muted mt-2">Place, track and review AI receptionist calls to patients.</p>
-        </div>
-        <button
-          onClick={() => setShowPlace(true)}
-          className="btn-glow bg-primary text-white text-sm font-semibold px-4 py-2.5 rounded-lg shadow-card hover:bg-primaryDark hover:-translate-y-px transition-all duration-150 flex items-center gap-2"
-        >
-          <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M22 16.92v3a2 2 0 0 1-2.18 2 19.79 19.79 0 0 1-8.63-3.07 19.5 19.5 0 0 1-6-6 19.79 19.79 0 0 1-3.07-8.67A2 2 0 0 1 4.11 2h3a2 2 0 0 1 2 1.72c.13.96.36 1.9.7 2.81a2 2 0 0 1-.45 2.11L8.09 9.91a16 16 0 0 0 6 6l1.27-1.27a2 2 0 0 1 2.11-.45c.9.34 1.85.57 2.81.7A2 2 0 0 1 22 16.92z" /></svg>
-          Place AI call
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Front desk"
+        title="AI calls"
+        description="Reminders, follow-ups and recalls placed by the AI receptionist — with transcripts."
+        actions={<Button onClick={() => setShowPlace(true)}><PhoneCall size={16} /> Place a call</Button>}
+      />
 
       {error && <p className="text-sm text-danger mb-4" role="alert">{error}</p>}
 
-      <div className="flex gap-3 mb-4">
+      <div className="flex flex-wrap gap-2 mb-4">
         <select
           value={filters.purpose}
           onChange={(e) => setFilters({ ...filters, purpose: e.target.value })}
-          className="border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink"
+          aria-label="Purpose"
+          className="border border-line rounded-lg px-3 h-9 text-sm bg-surface text-ink"
         >
           <option value="">All purposes</option>
           {Object.entries(PURPOSE_LABELS).map(([value, label]) => (
@@ -124,17 +123,22 @@ export default function VoiceCallsPage() {
         <select
           value={filters.status}
           onChange={(e) => setFilters({ ...filters, status: e.target.value })}
-          className="border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink"
+          aria-label="Status"
+          className="border border-line rounded-lg px-3 h-9 text-sm bg-surface text-ink"
         >
           <option value="">All statuses</option>
           {["queued", "dialing", "in_progress", "completed", "failed", "no_answer", "voicemail", "busy"].map((s) => (
-            <option key={s} value={s}>{s.replace(/_/g, " ")}</option>
+            <option key={s} value={s}>{s.charAt(0).toUpperCase() + s.slice(1).replace(/_/g, " ")}</option>
           ))}
         </select>
       </div>
 
-      <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
-        {calls.length === 0 && <p className="px-5 py-4 text-sm text-muted">No calls yet.</p>}
+      <div className="border border-line rounded-xl bg-surface divide-y divide-line">
+        {calls.length === 0 && (
+          <EmptyState icon={PhoneCall} title={filters.purpose || filters.status ? "No calls match these filters" : "No calls yet"}>
+            Place a demo call to hear how the AI receptionist confirms appointments, chases no-shows and runs recalls.
+          </EmptyState>
+        )}
         {calls.map((c) => (
           <button
             key={c.id}
@@ -144,7 +148,7 @@ export default function VoiceCallsPage() {
             <div>
               <p className="text-ink font-medium">{patientName(c)}</p>
               <p className="text-muted text-xs">
-                {PURPOSE_LABELS[c.purpose] || c.purpose} · {new Date(c.created_at).toLocaleString()}
+                {PURPOSE_LABELS[c.purpose] || c.purpose} · {formatDateTime(c.created_at)}
                 {c.duration_seconds ? ` · ${c.duration_seconds}s` : ""}
               </p>
             </div>
@@ -244,13 +248,9 @@ export default function VoiceCallsPage() {
               <span className="block text-xs text-muted">Simulate the call with a realistic transcript — no Vapi telephony needed. Uncheck to place a real call (requires Vapi configured in Settings).</span>
             </span>
           </label>
-          <button
-            type="submit"
-            disabled={!callPatient || placing}
-            className="btn-glow w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-md hover:bg-primaryDark transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
-          >
+          <Button type="submit" className="w-full" disabled={!callPatient || placing}>
             {placing ? "Placing…" : callForm.simulate ? "Run demo call" : "Place live call"}
-          </button>
+          </Button>
         </form>
       </Modal>
     </div>

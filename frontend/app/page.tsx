@@ -188,17 +188,18 @@ export default function TodayPage() {
                     const step = NEXT[a.status];
                     const dim = ["cancelled", "no_show"].includes(a.status);
                     return (
-                      <li key={a.id} className={`flex items-center gap-4 px-5 py-3 ${isNow ? "bg-clinical/[0.05]" : ""} ${dim ? "opacity-50" : ""}`}>
-                        <div className="w-[4.75rem] shrink-0">
+                      <li key={a.id} className={`flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3 ${isNow ? "bg-clinical/[0.05]" : ""} ${dim ? "opacity-50" : ""}`}>
+                        <div className="w-[4.25rem] sm:w-[4.75rem] shrink-0">
                           <p className={`font-mono text-sm whitespace-nowrap ${isNow ? "text-clinical font-medium" : "text-ink"}`}>{formatTime(a.start_time)}</p>
                           <p className="font-mono text-[10px] text-muted">{Math.round((end.getTime() - start.getTime()) / 60000)} min</p>
                         </div>
                         <div className="flex-1 min-w-0">
                           <Link href={`/patients/${a.patient_id}`} className="text-sm font-medium text-ink hover:text-clinical truncate block">{a.patient_name}</Link>
                           <p className="text-xs text-muted truncate">{[a.reason, a.doctor_name].filter(Boolean).join(" · ") || "Appointment"}</p>
+                          <div className="sm:hidden mt-1"><StatusBadge status={a.status} /></div>
                         </div>
-                        <StatusBadge status={a.status} />
-                        <div className="w-28 flex justify-end">
+                        <div className="hidden sm:block"><StatusBadge status={a.status} /></div>
+                        <div className="sm:w-28 shrink-0 flex justify-end">
                           {step ? (
                             <Button size="sm" variant={a.status === "checked_in" || a.status === "in_progress" ? "default" : "outline"} disabled={busy === a.id} onClick={() => advance(a)}>
                               {step.label}

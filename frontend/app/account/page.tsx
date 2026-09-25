@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import PageHeader from "@/components/PageHeader";
 import { api, setToken } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
@@ -71,10 +72,11 @@ export default function AccountPage() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink">My account</h2>
-      <p className="text-sm text-muted mb-8">
-        {me ? <>Signed in as <span className="text-ink">{me.email}</span> · <span className="capitalize">{me.role}</span></> : "Loading…"}
-      </p>
+      <PageHeader
+        eyebrow="Account"
+        title="My account"
+        description={me ? <>Signed in as <span className="text-ink">{me.email}</span> · <span className="capitalize">{me.role}</span></> : "Loading…"}
+      />
 
       <section className="border border-line rounded-xl bg-surface shadow-card p-6 mb-6">
         <h3 className="font-semibold text-ink mb-1">Profile</h3>
