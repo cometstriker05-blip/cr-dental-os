@@ -1,95 +1,140 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { BellRing, MessageCircle, Phone } from "lucide-react";
 import { api } from "@/lib/api";
+import PageHeader from "@/components/PageHeader";
+import Segmented from "@/components/Segmented";
+import EmptyState from "@/components/EmptyState";
+import CrmPanel from "@/components/CrmPanel";
+import { RowsSkeleton } from "@/components/Skeleton";
+import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/Toast";
 import { INTEGRATIONS_ENABLED } from "@/lib/config";
-import FeatureDisabled from "@/components/FeatureDisabled";
+import { getClinic } from "@/lib/clinic";
+import { firstName, formatDate, phoneForLinks } from "@/lib/format";
 
-export default function RecallsPage() {
-  const [due, setDue] = useState<any[]>([]);
-  const [months, setMonths] = useState(6);
-  const [error, setError] = useState<string | null>(null);
-  const [sending, setSending] = useState<string | null>(null);
+type Tab = "due" | "campaigns" | "referrals";
+
+function recallMessage(name: string) {
+  const c = getClinic();
+  return `Hello ${firstName(name)}, it's been a while since your last visit to ${c.clinic_name}. A routine check-up and cleaning every six months keeps small problems from becoming big ones. Reply here to book a convenient time${c.phone ? `, or call ${c.phone}` : ""}.`;
+}
+
+function monthsSince(iso?: string) {
+  if (!iso) return null;
+  const d = new Date(iso);
+  const now = new Date();
+  return (now.getFullYear() - d.getFullYear()) * 12 + now.getMonth() - d.getMonth();
+}
+
+function DueList() {
   const { toast } = useToast();
-
-  async function load() {
-    try {
-      setDue(await api.recallDue(months));
-    } catch (e: any) {
-      setError(e.message);
-    }
-  }
+  const [months, setMonths] = useState<"6" | "9" | "12">("6");
+  const [due, setDue] = useState<any[] | null>(null);
+  const [contacted, setContacted] = useState<Set<string>>(new Set());
+  const [sending, setSending] = useState<string | null>(null);
 
   useEffect(() => {
-    load();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [months]);
+    setDue(null);
+    api.recallDue(Number(months)).then(setDue).catch((e) => { toast(e.message, "error"); setDue([]); });
+  }, [months, toast]);
 
-  async function sendRecall(patientId: string, channel: string) {
-    setSending(patientId + channel);
+  async function sendViaTwilio(p: any) {
+    setSending(p.patient_id);
     try {
-      const log = await api.sendRecall(patientId, channel);
-      if (log.status === "sent") toast(`Recall sent via ${channel}`, "success");
-      else toast(log.error || `Could not send ${channel} recall`, "error");
+      const log = await api.sendRecall(p.patient_id, "whatsapp");
+      if (log.status === "sent") {
+        toast(`Recall sent to ${p.full_name}`, "success");
+        setContacted((s) => new Set(s).add(p.patient_id));
+      } else toast(log.error || "Could not send", "error");
     } catch (e: any) {
-      toast(e.message || "Could not send recall", "error");
+      toast(e.message, "error");
     } finally {
       setSending(null);
     }
   }
 
-  if (!INTEGRATIONS_ENABLED) return <FeatureDisabled name="Recall Due" />;
+  return (
+    <div>
+      <div className="flex flex-wrap items-center justify-between gap-3 mb-4">
+        <p className="text-sm text-muted">
+          {due ? `${due.length} patient${due.length === 1 ? "" : "s"} with no visit in ${months}+ months and nothing booked.` : "Finding patients due for a check-up…"}
+        </p>
+        <Segmented size="sm" label="Due after" value={months} onChange={setMonths}
+          options={[["6", "6 months"], ["9", "9 months"], ["12", "1 year"]]} />
+      </div>
+      <div className="border border-line rounded-xl bg-surface">
+        {due === null ? <RowsSkeleton rows={5} /> : due.length === 0 ? (
+          <EmptyState icon={BellRing} title="Everyone is up to date">No patient is overdue for a check-up at this interval.</EmptyState>
+        ) : (
+          <ul className="divide-y divide-line">
+            {due.map((p) => {
+              const done = contacted.has(p.patient_id);
+              const m = monthsSince(p.last_visit);
+              return (
+                <li key={p.patient_id} className={`px-5 py-3 flex flex-wrap items-center gap-4 ${done ? "opacity-50" : ""}`}>
+                  <div className="flex-1 min-w-[12rem]">
+                    <Link href={`/patients/${p.patient_id}`} className="text-sm font-medium text-ink hover:text-clinical">{p.full_name}</Link>
+                    <p className="text-xs text-muted">
+                      Last visit {formatDate(p.last_visit)}{m != null ? ` · ${m} months ago` : ""}{p.phone ? ` · ${p.phone}` : ""}
+                    </p>
+                  </div>
+                  {p.phone && (
+                    <div className="flex items-center gap-1.5">
+                      <Button asChild size="sm" variant="ghost">
+                        <a href={`tel:+${phoneForLinks(p.phone)}`} onClick={() => setContacted((s) => new Set(s).add(p.patient_id))}><Phone size={14} /> Call</a>
+                      </Button>
+                      <Button asChild size="sm" variant="outline">
+                        <a target="_blank" rel="noreferrer" onClick={() => setContacted((s) => new Set(s).add(p.patient_id))}
+                          href={`https://wa.me/${phoneForLinks(p.phone)}?text=${encodeURIComponent(recallMessage(p.full_name))}`}>
+                          <MessageCircle size={14} /> WhatsApp
+                        </a>
+                      </Button>
+                      {INTEGRATIONS_ENABLED && (
+                        <Button size="sm" variant="ghost" disabled={sending === p.patient_id} onClick={() => sendViaTwilio(p)} title="Send automatically through Twilio">
+                          Auto-send
+                        </Button>
+                      )}
+                    </div>
+                  )}
+                </li>
+              );
+            })}
+          </ul>
+        )}
+      </div>
+      <p className="text-xs text-muted mt-3">
+        WhatsApp opens a ready-to-send message on this computer or phone. Patients drop off this list once they book.
+      </p>
+    </div>
+  );
+}
+
+function RecallsInner() {
+  const params = useSearchParams();
+  const initial = params.get("tab");
+  const [tab, setTab] = useState<Tab>(initial === "campaigns" || initial === "referrals" ? initial : "due");
 
   return (
     <div>
-      <div className="flex items-center justify-between mb-6">
-        <div>
-          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Recall Due</h2>
-          <p className="text-sm text-muted">Patients whose last visit was over {months} months ago — due for a check-up.</p>
-        </div>
-        <select
-          value={months}
-          onChange={(e) => setMonths(Number(e.target.value))}
-          className="text-sm border border-line rounded-lg px-3 py-2"
-        >
-          {[3, 6, 9, 12].map((m) => <option key={m} value={m}>Over {m} months</option>)}
-        </select>
-      </div>
-
-      {error && <p className="text-sm text-danger mb-4">{error}</p>}
-
-      <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
-        {due.length === 0 && <p className="px-5 py-4 text-sm text-muted">No patients are due for recall right now.</p>}
-        {due.map((p) => (
-          <div key={p.patient_id} className="px-5 py-3.5 flex items-center gap-4 text-sm">
-            <div className="flex-1 min-w-0">
-              <Link href={`/patients/${p.patient_id}`} className="text-ink font-medium hover:underline">
-                {p.full_name}
-              </Link>
-              <p className="text-muted text-xs">
-                {p.phone || "No phone"}
-                {p.last_visit ? ` · last visit ${new Date(p.last_visit).toLocaleDateString()}` : ""}
-              </p>
-            </div>
-            <button
-              disabled={!p.phone || sending === p.patient_id + "whatsapp"}
-              onClick={() => sendRecall(p.patient_id, "whatsapp")}
-              className="text-xs border border-line rounded-md px-3 py-1.5 hover:bg-paper disabled:opacity-50"
-            >
-              WhatsApp
-            </button>
-            <button
-              disabled={!p.phone || sending === p.patient_id + "sms"}
-              onClick={() => sendRecall(p.patient_id, "sms")}
-              className="text-xs border border-line rounded-md px-3 py-1.5 hover:bg-paper disabled:opacity-50"
-            >
-              SMS
-            </button>
-          </div>
-        ))}
-      </div>
+      <PageHeader
+        eyebrow="Practice growth"
+        title="Recalls"
+        description="Bring patients back for their check-ups and keep track of referrals."
+        actions={<Segmented label="Section" value={tab} onChange={setTab} options={[["due", "Due now"], ["campaigns", "Campaigns"], ["referrals", "Referrals"]]} />}
+      />
+      {tab === "due" ? <DueList /> : <CrmPanel tab={tab} />}
     </div>
+  );
+}
+
+export default function RecallsPage() {
+  return (
+    <Suspense>
+      <RecallsInner />
+    </Suspense>
   );
 }

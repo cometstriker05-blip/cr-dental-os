@@ -83,7 +83,7 @@ export default function PatientPicker({
     const age = ageFrom(value.date_of_birth);
     return (
       <div className="flex items-center gap-3 border border-line rounded-md px-3 py-2 bg-surface">
-        <div className="w-8 h-8 rounded-full bg-primary/10 text-primary flex items-center justify-center text-sm font-semibold shrink-0">
+        <div className="w-8 h-8 rounded-full bg-clinical/10 text-clinical flex items-center justify-center text-sm font-semibold shrink-0">
           {value.full_name.charAt(0).toUpperCase()}
         </div>
         <div className="flex-1 min-w-0">
@@ -130,7 +130,7 @@ export default function PatientPicker({
         onChange={(e) => { setQuery(e.target.value); setOpen(true); setCreating(false); }}
         onFocus={() => setOpen(true)}
         onKeyDown={onKeyDown}
-        className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-primary/30"
+        className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink placeholder:text-muted focus:outline-none focus:ring-2 focus:ring-clinical/30"
       />
       {open && query.trim().length >= 2 && (
         <div id={listId} role="listbox" className="absolute z-50 mt-1 w-full rounded-lg border border-line bg-surface shadow-panel overflow-hidden">
@@ -148,7 +148,7 @@ export default function PatientPicker({
                 aria-selected={i === active}
                 onMouseEnter={() => setActive(i)}
                 onClick={() => { onChange(p); setOpen(false); }}
-                className={`w-full text-left px-3 py-2 flex items-center justify-between gap-3 text-sm ${i === active ? "bg-primary/10" : ""}`}
+                className={`w-full text-left px-3 py-2 flex items-center justify-between gap-3 text-sm ${i === active ? "bg-clinical/10" : ""}`}
               >
                 <span className="text-ink font-medium truncate">{p.full_name}</span>
                 <span className="text-xs text-muted shrink-0">{[p.phone, age != null ? `${age}y` : null].filter(Boolean).join(" · ")}</span>
@@ -162,7 +162,7 @@ export default function PatientPicker({
               aria-selected={active === results.length}
               onMouseEnter={() => setActive(results.length)}
               onClick={startCreate}
-              className={`w-full text-left px-3 py-2 text-sm text-primary border-t border-line ${active === results.length ? "bg-primary/10" : ""}`}
+              className={`w-full text-left px-3 py-2 text-sm text-clinical border-t border-line ${active === results.length ? "bg-clinical/10" : ""}`}
             >
               + Add new patient{!looksLikePhone ? ` “${query.trim()}”` : ""}
             </button>

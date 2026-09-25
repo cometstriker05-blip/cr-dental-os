@@ -225,7 +225,7 @@ export default function VoiceCallsPage() {
               id="vc-purpose"
               value={callForm.purpose}
               onChange={(e) => setCallForm({ ...callForm, purpose: e.target.value })}
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary/30"
+              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-clinical/30"
             >
               {Object.entries(PURPOSE_LABELS).map(([value, label]) => (
                 <option key={value} value={value}>{label}</option>

@@ -241,7 +241,7 @@ function AppointmentsInner() {
 
       {doctors.length === 0 && !loading && (
         <p className="text-sm text-ink mb-4 bg-warning/10 border border-warning/20 px-4 py-3 rounded-lg">
-          No doctors yet. An admin needs to add one under <Link href="/staff" className="text-primary underline">Staff List</Link> before appointments can be booked.
+          No doctors yet. An admin needs to add one under <Link href="/staff" className="text-clinical underline">Staff List</Link> before appointments can be booked.
         </p>
       )}
       {error && <p className="text-sm text-danger mb-4">{error}</p>}
@@ -344,12 +344,12 @@ function AppointmentsInner() {
             const list = filtered.filter((a) => dateKey(new Date(a.start_time)) === dateKey(d) && a.status !== "cancelled");
             const today = dateKey(d) === dateKey(new Date());
             return (
-              <div key={i} className={`border rounded-xl bg-surface shadow-card min-h-[10rem] ${today ? "border-primary/50" : "border-line"}`}>
+              <div key={i} className={`border rounded-xl bg-surface shadow-card min-h-[10rem] ${today ? "border-clinical/50" : "border-line"}`}>
                 <button
                   onClick={() => { setDay(d); setView("day"); }}
                   className="w-full px-3 py-2 border-b border-line text-left hover:bg-paper"
                 >
-                  <p className={`text-xs uppercase tracking-wide ${today ? "text-primary font-semibold" : "text-muted"}`}>
+                  <p className={`text-xs uppercase tracking-wide ${today ? "text-clinical font-semibold" : "text-muted"}`}>
                     {d.toLocaleDateString("en-IN", { weekday: "short" })}
                   </p>
                   <p className="text-lg font-serif font-semibold text-ink">{d.getDate()}</p>
@@ -404,11 +404,11 @@ function AppointmentsInner() {
         {selected && (
           <div className="space-y-6">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-lg">
+              <div className="w-12 h-12 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-semibold text-lg">
                 {(selected.patient_name || "?").charAt(0)}
               </div>
               <div className="min-w-0">
-                <Link href={`/patients/${selected.patient_id}`} className="font-semibold text-ink hover:text-primary truncate block">
+                <Link href={`/patients/${selected.patient_id}`} className="font-semibold text-ink hover:text-clinical truncate block">
                   {selected.patient_name || "Patient"} →
                 </Link>
                 <p className="text-xs text-muted">{selected.patient_phone}</p>
@@ -514,7 +514,7 @@ function AppointmentsInner() {
         <div className="flex flex-wrap gap-1.5 mb-2">
           {["Patient requested", "Patient unwell", "Doctor unavailable", "Rescheduling"].map((r) => (
             <button key={r} type="button" onClick={() => setCancelReason(r)}
-              className={`px-2.5 py-1 rounded-full border text-xs ${cancelReason === r ? "border-primary bg-primary/10 text-primary" : "border-line text-muted"}`}>
+              className={`px-2.5 py-1 rounded-full border text-xs ${cancelReason === r ? "border-clinical bg-clinical/10 text-clinical" : "border-line text-muted"}`}>
               {r}
             </button>
           ))}

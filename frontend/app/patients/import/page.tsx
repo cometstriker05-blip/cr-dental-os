@@ -203,7 +203,7 @@ export default function ImportPatientsPage() {
 
   return (
     <div>
-      <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight mb-1">Import old patient records</h2>
+      <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink mb-1">Import old patient records</h2>
       <p className="text-sm text-muted mb-6">
         {AI_ENABLED
           ? "Digitize paper records by photo, or bring in a spreadsheet of existing patients."
@@ -212,10 +212,10 @@ export default function ImportPatientsPage() {
 
       {AI_ENABLED && (
         <div className="flex gap-6 border-b border-line mb-6">
-          <button onClick={() => setTab("scan")} className={`text-sm pb-3 border-b-2 ${tab === "scan" ? "border-primary text-primary font-medium" : "border-transparent text-muted"}`}>
+          <button onClick={() => setTab("scan")} className={`text-sm pb-3 border-b-2 ${tab === "scan" ? "border-clinical text-ink font-medium" : "border-transparent text-muted"}`}>
             Scan document
           </button>
-          <button onClick={() => setTab("csv")} className={`text-sm pb-3 border-b-2 ${tab === "csv" ? "border-primary text-primary font-medium" : "border-transparent text-muted"}`}>
+          <button onClick={() => setTab("csv")} className={`text-sm pb-3 border-b-2 ${tab === "csv" ? "border-clinical text-ink font-medium" : "border-transparent text-muted"}`}>
             Bulk CSV import
           </button>
         </div>

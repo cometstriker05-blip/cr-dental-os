@@ -267,11 +267,11 @@ export default function PatientDetailPage() {
       {/* Header */}
       <div className="border border-line rounded-xl bg-surface shadow-card p-5 mb-5">
         <div className="flex flex-col md:flex-row md:items-start gap-4">
-          <div className="w-14 h-14 rounded-full bg-primary/10 flex items-center justify-center text-primary font-serif text-2xl shrink-0">
+          <div className="w-14 h-14 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-serif text-2xl shrink-0">
             {patient.full_name.charAt(0).toUpperCase()}
           </div>
           <div className="flex-1 min-w-0">
-            <h2 className="text-2xl md:text-3xl font-serif font-semibold text-ink tracking-tight">{patient.full_name}</h2>
+            <h2 className="text-2xl md:font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink">{patient.full_name}</h2>
             <p className="text-sm text-muted">
               {[age != null ? `${age} yrs` : null, patient.gender, patient.phone, patient.address].filter(Boolean).join(" · ")}
             </p>
@@ -315,7 +315,7 @@ export default function PatientDetailPage() {
           <Stat
             label="Next visit"
             value={facts.next ? `${dayLabel(facts.next.start_time)}, ${formatTime(facts.next.start_time)}` : "Not booked"}
-            tone={facts.next ? "text-primary" : "text-muted"}
+            tone={facts.next ? "text-clinical" : "text-muted"}
           />
           <Stat label="Last visit" value={facts.lastVisit ? formatDate(facts.lastVisit.start_time) : "—"} />
           <Stat label="Visits" value={facts.visits} />
@@ -328,7 +328,7 @@ export default function PatientDetailPage() {
       <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto" role="tablist">
         {visibleTabs.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={`text-sm pb-3 border-b-2 transition-colors whitespace-nowrap ${tab === t ? "border-primary text-primary font-medium" : "border-transparent text-muted hover:text-ink"}`}>
+            className={`text-sm pb-3 border-b-2 transition-colors whitespace-nowrap ${tab === t ? "border-clinical text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}>
             {t}
             {t === "Treatment Plans" && plans.length > 0 && <span className="ml-1 text-muted">({plans.length})</span>}
             {t === "Billing" && facts.due > 0 && <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-warning align-middle" />}
@@ -341,7 +341,7 @@ export default function PatientDetailPage() {
           <div className="border border-line rounded-xl bg-surface shadow-card p-5">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-medium text-ink">Details</h3>
-              <button onClick={() => setEditing(true)} className="text-xs text-primary hover:underline">Edit</button>
+              <button onClick={() => setEditing(true)} className="text-xs text-clinical hover:underline">Edit</button>
             </div>
             <dl className="text-sm grid grid-cols-[8rem_1fr] gap-y-2">
               <dt className="text-muted">Phone</dt><dd>{patient.phone}</dd>
@@ -355,7 +355,7 @@ export default function PatientDetailPage() {
           <div className="border border-line rounded-xl bg-surface shadow-card p-5">
             <div className="flex items-center justify-between mb-3">
               <h3 className="text-sm font-medium text-ink">Medical history</h3>
-              <button onClick={() => setEditing(true)} className="text-xs text-primary hover:underline">Update</button>
+              <button onClick={() => setEditing(true)} className="text-xs text-clinical hover:underline">Update</button>
             </div>
             <dl className="text-sm grid grid-cols-[8rem_1fr] gap-y-2">
               <dt className="text-muted">Allergies</dt><dd className={patient.allergies ? "text-danger font-medium" : "text-muted"}>{patient.allergies || "None recorded"}</dd>
@@ -377,7 +377,7 @@ export default function PatientDetailPage() {
                 <p className="text-sm text-ink whitespace-pre-wrap">{notes[0].note}</p>
               </div>
             ) : (
-              <p className="text-sm text-muted">No notes yet. <button onClick={() => setTab("Clinical")} className="text-primary hover:underline">Open clinical record →</button></p>
+              <p className="text-sm text-muted">No notes yet. <button onClick={() => setTab("Clinical")} className="text-clinical hover:underline">Open clinical record →</button></p>
             )}
           </div>
           {me?.role === "admin" && (
@@ -420,7 +420,7 @@ export default function PatientDetailPage() {
                 <div key={n.id} className="border border-line rounded-lg p-4">
                   <div className="flex items-center justify-between mb-2 gap-3">
                     <span className="text-xs text-muted">{formatDateTime(n.created_at)}{n.doctor_name ? ` · ${n.doctor_name}` : ""}</span>
-                    <button onClick={() => printPrescription(n, patient, n.doctor_name)} className="text-xs text-primary hover:underline shrink-0">
+                    <button onClick={() => printPrescription(n, patient, n.doctor_name)} className="text-xs text-clinical hover:underline shrink-0">
                       Print {n.prescription ? "Rx" : "note"}
                     </button>
                   </div>
@@ -539,14 +539,14 @@ export default function PatientDetailPage() {
               const bal = Math.max(0, (i.total || 0) - (i.amount_paid || 0));
               return (
                 <div key={i.id} className="px-5 py-3 flex items-center gap-4 text-sm">
-                  <Link href={`/billing?invoice=${i.id}`} className="flex-1 min-w-0 hover:text-primary">
+                  <Link href={`/billing?invoice=${i.id}`} className="flex-1 min-w-0 hover:text-clinical">
                     <span className="text-ink font-mono text-xs">{i.invoice_number}</span>
                     <span className="text-muted text-xs ml-2">{formatDate(i.created_at)}</span>
                     <p className="text-xs text-muted truncate">{(i.items || []).map((it: any) => it.description).join(", ")}</p>
                   </Link>
                   <span className="tabular-nums text-ink">{formatINR(i.total)}</span>
                   <span className={`tabular-nums w-24 text-right ${bal > 0 ? "text-warning" : "text-muted"}`}>{bal > 0 ? `${formatINR(bal)} due` : "Paid"}</span>
-                  <button onClick={() => printInvoice(i, patient)} className="text-xs text-primary hover:underline">Print</button>
+                  <button onClick={() => printInvoice(i, patient)} className="text-xs text-clinical hover:underline">Print</button>
                 </div>
               );
             })}
@@ -611,7 +611,7 @@ export default function PatientDetailPage() {
             <div className="grid grid-cols-3 gap-1.5">
               {CONDITIONS.map((c) => (
                 <button key={c} type="button" onClick={() => setToothForm({ ...toothForm, condition: c })}
-                  className={`px-2 py-2 rounded-md border text-xs ${toothForm.condition === c ? "border-primary bg-primary/10 text-primary font-medium" : "border-line text-muted hover:text-ink"}`}>
+                  className={`px-2 py-2 rounded-md border text-xs ${toothForm.condition === c ? "border-clinical bg-clinical/10 text-clinical font-medium" : "border-line text-muted hover:text-ink"}`}>
                   {titleCase(c)}
                 </button>
               ))}
@@ -696,7 +696,7 @@ export default function PatientDetailPage() {
             </div>
           ))}
           <button type="button" onClick={() => setPlanForm({ ...planForm, items: [...planForm.items, { description: "", tooth_number: "", cost: "" }] })}
-            className="text-sm text-primary hover:underline">+ Add procedure</button>
+            className="text-sm text-clinical hover:underline">+ Add procedure</button>
           <Button type="submit" className="w-full" disabled={!planForm.title.trim() || savingPlan}>{savingPlan ? "Saving…" : "Create plan"}</Button>
         </form>
       </Modal>

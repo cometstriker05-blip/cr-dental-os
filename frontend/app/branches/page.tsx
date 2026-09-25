@@ -201,7 +201,7 @@ export default function BranchesPage() {
             placeholder="Search by name or address…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
-            className="w-full border border-line rounded-lg pl-9 pr-4 py-2.5 text-sm bg-surface shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30"
+            className="w-full border border-line rounded-lg pl-9 pr-4 py-2.5 text-sm bg-surface shadow-card focus:outline-none focus:ring-2 focus:ring-clinical/30"
           />
         </div>
         <label className="flex items-center gap-2 text-sm text-muted cursor-pointer select-none border border-line rounded-lg px-3 py-2.5 bg-surface">
@@ -227,7 +227,7 @@ export default function BranchesPage() {
           <p className="text-4xl mb-2">🏥</p>
           <p className="text-sm text-ink font-medium">{search ? "No branches match your search." : "No branches yet."}</p>
           <p className="text-xs text-muted mt-1 mb-4">Add your first clinic location to start tracking capacity and revenue per site.</p>
-          <button onClick={openCreate} className="text-sm text-primary hover:underline">+ New branch</button>
+          <button onClick={openCreate} className="text-sm text-clinical hover:underline">+ New branch</button>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -240,7 +240,7 @@ export default function BranchesPage() {
             >
               <div className="flex items-start gap-3 mb-4">
                 <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-serif font-semibold text-sm shrink-0 ${
-                  b.is_active ? "bg-primary/10 text-primary" : "bg-muted/10 text-muted"
+                  b.is_active ? "bg-clinical/10 text-clinical" : "bg-muted/10 text-muted"
                 }`}>
                   {initials(b.name)}
                 </div>
@@ -301,19 +301,19 @@ export default function BranchesPage() {
             <label htmlFor="bf-name" className="block text-xs font-medium text-ink mb-1">Branch name <span className="text-danger">*</span></label>
             <input id="bf-name" required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
               placeholder="e.g. Andheri West Clinic"
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-clinical/30" />
           </div>
           <div>
             <label htmlFor="bf-address" className="block text-xs font-medium text-ink mb-1">Address</label>
             <input id="bf-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })}
               placeholder="Street, area, city"
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-clinical/30" />
           </div>
           <div>
             <label htmlFor="bf-phone" className="block text-xs font-medium text-ink mb-1">Phone</label>
             <input id="bf-phone" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })}
               placeholder="Front-desk number"
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-primary/30" />
+              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-clinical/30" />
           </div>
           <button type="submit" disabled={!form.name.trim() || saving}
             className="w-full bg-primary text-white text-sm font-semibold py-2.5 rounded-md hover:bg-primaryDark transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
@@ -347,7 +347,7 @@ export default function BranchesPage() {
         {detail && (
           <div className="space-y-5">
             <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-primary/10 flex items-center justify-center text-primary font-serif font-semibold">
+              <div className="w-12 h-12 rounded-xl bg-clinical/10 flex items-center justify-center text-clinical font-serif font-semibold">
                 {initials(detail.name)}
               </div>
               <div>

@@ -185,7 +185,7 @@ export default function BookingModal({
                 key={m}
                 type="button"
                 onClick={() => setDuration(m)}
-                className={`px-3 py-1.5 rounded-md border text-xs ${duration === m ? "border-primary bg-primary/10 text-primary font-medium" : "border-line text-muted hover:text-ink"}`}
+                className={`px-3 py-1.5 rounded-md border text-xs ${duration === m ? "border-clinical bg-clinical/10 text-clinical font-medium" : "border-line text-muted hover:text-ink"}`}
               >
                 {m < 60 ? `${m} min` : `${m / 60} hr${m > 60 ? "s" : ""}`}
               </button>
@@ -201,7 +201,7 @@ export default function BookingModal({
                 key={r}
                 type="button"
                 onClick={() => setReason(r)}
-                className={`px-2.5 py-1 rounded-full border text-xs ${reason === r ? "border-primary bg-primary/10 text-primary" : "border-line text-muted hover:text-ink"}`}
+                className={`px-2.5 py-1 rounded-full border text-xs ${reason === r ? "border-clinical bg-clinical/10 text-clinical" : "border-line text-muted hover:text-ink"}`}
               >
                 {r}
               </button>

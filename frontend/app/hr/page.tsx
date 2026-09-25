@@ -42,7 +42,7 @@ export default function HrPage() {
 
   return (
     <div>
-      <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight mb-1">Attendance &amp; Leave</h2>
+      <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink mb-1">Attendance &amp; Leave</h2>
       <p className="text-sm text-muted mb-6">Attendance and leave management.</p>
 
       {error && <p className="text-sm text-danger mb-4">{error}</p>}
@@ -59,7 +59,7 @@ export default function HrPage() {
                   {marked ? (
                     <StatusBadge status={marked.status} />
                   ) : (
-                    <button onClick={() => markPresent(s.id)} className="text-xs text-primary hover:underline">
+                    <button onClick={() => markPresent(s.id)} className="text-xs text-clinical hover:underline">
                       Mark present
                     </button>
                   )}

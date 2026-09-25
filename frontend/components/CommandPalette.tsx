@@ -200,7 +200,7 @@ export default function CommandPalette({
                     onMouseEnter={() => setActive(idx)}
                     onClick={c.action}
                     className={`w-full flex items-center justify-between px-4 py-2.5 text-left text-sm ${
-                      isActive ? "bg-primary/10 text-primary" : "text-ink hover:bg-paper"
+                      isActive ? "bg-clinical/10 text-clinical" : "text-ink hover:bg-paper"
                     }`}
                   >
                     <span>{c.label}</span>

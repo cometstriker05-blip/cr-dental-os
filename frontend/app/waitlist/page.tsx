@@ -2,6 +2,8 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
+import PageHeader from "@/components/PageHeader";
+import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
 import PatientPicker, { type PickedPatient } from "@/components/PatientPicker";
@@ -60,18 +62,17 @@ export default function WaitlistPage() {
 
   return (
     <div>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Waitlist</h2>
-          <p className="text-sm text-muted">Patients who want an earlier slot — call them when one opens up.</p>
-        </div>
-        <Button onClick={() => { setPatient(null); setForm({ doctor_id: "", preferred_date: "", reason: "" }); setShowForm(true); }}>+ Add to waitlist</Button>
-      </div>
+      <PageHeader
+        eyebrow="Clinic"
+        title="Waitlist"
+        description="Patients who want an earlier slot — offer them any cancellation."
+        actions={<><Button onClick={() => { setPatient(null); setForm({ doctor_id: "", preferred_date: "", reason: "" }); setShowForm(true); }}><Plus size={16} /> Add to waitlist</Button></>}
+      />
 
       <div className="flex gap-6 border-b border-line mb-4" role="tablist">
         {WAITLIST_TABS.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={`text-sm pb-3 border-b-2 transition-colors ${tab === t ? "border-primary text-primary font-medium" : "border-transparent text-muted hover:text-ink"}`}>
+            className={`text-sm pb-3 border-b-2 transition-colors ${tab === t ? "border-clinical text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}>
             {titleCase(t)}
           </button>
         ))}
@@ -82,7 +83,7 @@ export default function WaitlistPage() {
         {entries.map((w) => (
           <div key={w.id} className="px-5 py-3.5 flex flex-wrap items-center gap-4 text-sm">
             <div className="flex-1 min-w-[12rem]">
-              <Link href={`/patients/${w.patient_id}`} className="text-ink font-medium hover:text-primary">{w.patient_name || "Patient"}</Link>
+              <Link href={`/patients/${w.patient_id}`} className="text-ink font-medium hover:text-clinical">{w.patient_name || "Patient"}</Link>
               <p className="text-muted text-xs">
                 {[w.reason, w.doctor_name ? `prefers ${w.doctor_name}` : null, w.preferred_date ? `from ${formatDate(w.preferred_date)}` : null, `added ${formatDate(w.created_at)}`]
                   .filter(Boolean).join(" · ")}

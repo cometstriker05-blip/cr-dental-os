@@ -10,7 +10,7 @@ import {
 } from "@/lib/features";
 
 const TONE_CHIP: Record<Tone, string> = {
-  primary: "bg-primary/10 text-primary border-primary/30",
+  primary: "bg-clinical/10 text-clinical border-primary/30",
   clinical: "bg-clinical/10 text-clinical border-clinical/30",
   accent: "bg-accent/10 text-accent border-accent/30",
   success: "bg-success/10 text-success border-success/30",
@@ -72,7 +72,7 @@ export default function FeaturesPage() {
         placeholder="Search features, e.g. “invoice”, “reminder”, “low stock”…"
         value={query}
         onChange={(e) => setQuery(e.target.value)}
-        className="w-full border border-line rounded-lg px-4 py-2.5 text-sm mb-4 bg-surface shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30"
+        className="w-full border border-line rounded-lg px-4 py-2.5 text-sm mb-4 bg-surface shadow-card focus:outline-none focus:ring-2 focus:ring-clinical/30"
       />
 
       <div className="flex flex-wrap gap-2 mb-6" role="group" aria-label="Filter by category">
@@ -108,7 +108,7 @@ export default function FeaturesPage() {
       {grouped.length === 0 && (
         <div className="border border-line rounded-xl bg-surface shadow-card px-6 py-12 text-center">
           <p className="text-sm text-muted">No features match “{query}”.</p>
-          <button onClick={() => { setQuery(""); setSelected([]); }} className="text-sm text-primary hover:underline mt-2">
+          <button onClick={() => { setQuery(""); setSelected([]); }} className="text-sm text-clinical hover:underline mt-2">
             Clear filters
           </button>
         </div>
@@ -137,7 +137,7 @@ export default function FeaturesPage() {
                       </span>
                     )}
                   </div>
-                  <p className="font-medium text-ink text-sm mb-1 group-hover:text-primary transition-colors">{f.title}</p>
+                  <p className="font-medium text-ink text-sm mb-1 group-hover:text-clinical transition-colors">{f.title}</p>
                   <p className="text-xs text-muted leading-relaxed flex-1">{f.description}</p>
                   {f.actions && f.actions.length > 0 && (
                     <div className="flex flex-wrap gap-1.5 mt-3 pt-3 border-t border-line">

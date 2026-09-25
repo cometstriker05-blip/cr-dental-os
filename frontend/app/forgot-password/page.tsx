@@ -38,7 +38,7 @@ export default function ForgotPasswordPage() {
           <p className="text-sm text-ink bg-success/10 border border-success/20 rounded-md px-3 py-3 leading-relaxed">
             {sent}
           </p>
-          <Link href="/login" className="text-sm text-primary hover:underline">
+          <Link href="/login" className="text-sm text-clinical hover:underline">
             ← Back to sign in
           </Link>
         </div>

@@ -48,3 +48,18 @@ def test_referral_shows_referrer(client, admin_headers, patient):
     })
     row = client.get("/api/crm/referrals", headers=admin_headers).json()[0]
     assert row["referring_patient_name"] == "Priya Sharma"
+
+
+def test_stock_use_and_add(client, db, admin_headers):
+    item = models.InventoryItem(name="Gloves", unit="box", quantity_on_hand=3, reorder_threshold=2)
+    db.add(item)
+    db.commit()
+    ok = client.post("/api/inventory/movements", headers=admin_headers, json={"item_id": item.id, "movement_type": "consume", "quantity": 2})
+    assert ok.status_code == 200
+    too_many = client.post("/api/inventory/movements", headers=admin_headers, json={"item_id": item.id, "movement_type": "consume", "quantity": 5})
+    assert too_many.status_code == 400 and "Only 1 box" in too_many.json()["detail"]
+    neg = client.post("/api/inventory/movements", headers=admin_headers, json={"item_id": item.id, "movement_type": "consume", "quantity": -4})
+    assert neg.status_code == 400
+    client.post("/api/inventory/movements", headers=admin_headers, json={"item_id": item.id, "movement_type": "receive", "quantity": 10})
+    items = client.get("/api/inventory/items", headers=admin_headers).json()
+    assert items[0]["quantity_on_hand"] == 11

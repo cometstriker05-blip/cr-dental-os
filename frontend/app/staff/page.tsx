@@ -1,6 +1,8 @@
 "use client";
 
 import { useEffect, useState } from "react";
+import PageHeader from "@/components/PageHeader";
+import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
 import StatCard from "@/components/StatCard";
@@ -146,21 +148,12 @@ export default function StaffPage() {
 
   return (
     <div>
-      <div className="flex items-start sm:items-center justify-between gap-4 mb-6 flex-col sm:flex-row">
-        <div>
-          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Staff List</h2>
-          <p className="text-sm text-muted">Manage doctor, front-desk and admin accounts.</p>
-        </div>
-        <Button
-          onClick={() => {
-            setForm({ ...EMPTY_FORM, role: tab === "doctor" ? "doctor" : "receptionist", password: generateTempPassword() });
-            setFormError(null);
-            setShowForm(true);
-          }}
-        >
-          + Add staff
-        </Button>
-      </div>
+      <PageHeader
+        eyebrow="Admin"
+        title="Staff"
+        description="Doctor, front-desk and admin accounts."
+        actions={<><Button onClick={() => { setForm({ ...EMPTY_FORM, role: tab === "doctor" ? "doctor" : "receptionist", password: generateTempPassword() }); setFormError(null); setShowForm(true); }}><Plus size={16} /> Staff member</Button></>}
+      />
 
       <div className="grid grid-cols-2 gap-4 mb-6">
         <StatCard label="Doctors" value={String(doctors.filter((d) => d.is_active).length)} />
@@ -180,7 +173,7 @@ export default function StaffPage() {
             role="tab"
             aria-selected={tab === t}
             onClick={() => setTab(t)}
-            className={`text-sm pb-3 border-b-2 transition-colors ${tab === t ? "border-primary text-primary font-medium" : "border-transparent text-muted hover:text-ink"}`}
+            className={`text-sm pb-3 border-b-2 transition-colors ${tab === t ? "border-clinical text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}
           >
             {t === "doctor" ? `Doctors (${doctors.length})` : `General staff (${general.length})`}
           </button>
@@ -193,7 +186,7 @@ export default function StaffPage() {
           const isMe = me?.id === s.id;
           return (
             <div key={s.id} className={`px-5 py-4 flex flex-wrap items-center gap-4 ${s.is_active ? "" : "opacity-60"}`}>
-              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm shrink-0">
+              <div className="w-10 h-10 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-semibold text-sm shrink-0">
                 {s.name.charAt(0).toUpperCase()}
               </div>
               <div className="flex-1 min-w-[12rem]">
@@ -247,7 +240,7 @@ export default function StaffPage() {
                 role="radio"
                 aria-checked={form.role === r.value}
                 onClick={() => setForm({ ...form, role: r.value })}
-                className={`border rounded-md py-2 text-sm ${form.role === r.value ? "border-primary text-primary bg-primary/5" : "border-line text-muted hover:text-ink"}`}
+                className={`border rounded-md py-2 text-sm ${form.role === r.value ? "border-clinical text-clinical bg-clinical/5" : "border-line text-muted hover:text-ink"}`}
               >
                 {r.label}
               </button>
@@ -319,7 +312,7 @@ export default function StaffPage() {
                     type="button"
                     disabled={me?.id === editing.id}
                     onClick={() => setEditing({ ...editing, role: r.value })}
-                    className={`border rounded-md py-2 text-sm disabled:opacity-50 ${editing.role === r.value ? "border-primary text-primary bg-primary/5" : "border-line text-muted hover:text-ink"}`}
+                    className={`border rounded-md py-2 text-sm disabled:opacity-50 ${editing.role === r.value ? "border-clinical text-clinical bg-clinical/5" : "border-line text-muted hover:text-ink"}`}
                   >
                     {r.label}
                   </button>

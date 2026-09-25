@@ -97,12 +97,13 @@ def run(force: bool = False):
             return datetime.combine(day, time(hour, minute))
 
         # Past 60 days: completed visits, a few no-shows and cancellations, most billed.
+        active, dormant = patients[:48], patients[48:]
         for back in range(60, 0, -1):
             day = today - timedelta(days=back)
             if day.weekday() == 6:
                 continue
             for _ in range(rng.randint(2, 6)):
-                p, doc = rng.choice(patients), rng.choice(doctors)
+                p, doc = rng.choice(active), rng.choice(doctors)
                 reason, mins, price = rng.choice(TREATMENTS)
                 start = slot(day, rng.choice([10, 11, 12, 17, 18, 19]), rng.choice([0, 15, 30, 45]))
                 roll = rng.random()
@@ -142,7 +143,7 @@ def run(force: bool = False):
             if day.weekday() == 6:
                 continue
             for _ in range(rng.randint(3, 7)):
-                p, doc = rng.choice(patients), rng.choice(doctors)
+                p, doc = rng.choice(active), rng.choice(doctors)
                 reason, mins, _ = rng.choice(TREATMENTS)
                 start = slot(day, rng.choice([10, 11, 12, 16, 17, 18, 19]), rng.choice([0, 30]))
                 end = start + timedelta(minutes=mins)
@@ -154,6 +155,8 @@ def run(force: bool = False):
                 db.add(models.Appointment(patient_id=p.id, doctor_id=doc.id, start_time=start, end_time=end, reason=reason,
                                           status=rng.choice([models.AppointmentStatus.SCHEDULED, models.AppointmentStatus.CONFIRMED])))
         db.commit()
+
+        add_dormant_history(db, dormant, doctors, today)
 
         # Treatment plans, lab work, waitlist, stock.
         for p in rng.sample(patients, 6):
@@ -176,10 +179,62 @@ def run(force: bool = False):
         for p in rng.sample(patients, 3):
             db.add(models.WaitlistEntry(patient_id=p.id, doctor_id=rng.choice(doctors).id, reason="Wants an earlier slot",
                                         preferred_date=today + timedelta(days=1)))
-        for name, cat, unit, qty, reorder, cost in STOCK:
-            db.add(models.InventoryItem(name=name, category=cat, unit=unit, quantity_on_hand=qty, reorder_threshold=reorder, unit_cost=cost))
+        add_vendors_and_stock(db)
         db.commit()
         print(f"Demo clinic ready: {len(patients)} patients, {len(doctors)} doctors. Staff password: {DEMO_PASSWORD}")
+    finally:
+        db.close()
+
+
+VENDORS = [("Dental Mart Chennai", "Suresh", "9840011122"), ("Prime Dental Supplies", "Anand", "9884433221"),
+           ("Surgident Distributors", "Latha", "9444055667")]
+
+
+def add_dormant_history(db, dormant, doctors, today):
+    """Patients last seen 7-18 months ago — they populate Recalls."""
+    for p in dormant:
+        start = datetime.combine(today - timedelta(days=rng.randint(210, 540)), time(11, 0))
+        db.add(models.Appointment(patient_id=p.id, doctor_id=rng.choice(doctors).id, start_time=start,
+                                  end_time=start + timedelta(minutes=30), reason="Scaling & polishing",
+                                  status=models.AppointmentStatus.COMPLETED))
+    db.commit()
+
+
+def add_vendors_and_stock(db):
+    vendors = []
+    for name, person, phone in VENDORS:
+        v = db.query(models.Vendor).filter(models.Vendor.name == name).first()
+        if not v:
+            v = models.Vendor(name=name, contact_person=person, phone=phone)
+            db.add(v)
+            db.flush()
+        vendors.append(v)
+    for i, (name, cat, unit, qty, reorder, cost) in enumerate(STOCK):
+        item = db.query(models.InventoryItem).filter(models.InventoryItem.name == name).first()
+        if item:
+            item.vendor_id = item.vendor_id or vendors[i % len(vendors)].id
+        else:
+            db.add(models.InventoryItem(name=name, category=cat, unit=unit, quantity_on_hand=qty, reorder_threshold=reorder,
+                                        unit_cost=cost, vendor_id=vendors[i % len(vendors)].id))
+    db.commit()
+
+
+def top_up():
+    """Adds vendors and a few long-unseen patients to an already-seeded demo database."""
+    db = SessionLocal()
+    try:
+        doctors = db.query(models.User).filter(models.User.email.like("%@demo.crdental.in"), models.User.role == models.UserRole.DOCTOR).all()
+        add_vendors_and_stock(db)
+        dormant = []
+        for i in range(12):
+            p = models.Patient(full_name=f"{rng.choice(FIRST)} {rng.choice(LAST)}", phone=f"9{rng.randint(100000000, 999999999)}",
+                               gender=rng.choice(["Male", "Female"]), address=f"{rng.choice(AREAS)}, Chennai",
+                               date_of_birth=date(rng.randint(1960, 2005), rng.randint(1, 12), rng.randint(1, 28)))
+            db.add(p)
+            dormant.append(p)
+        db.commit()
+        add_dormant_history(db, dormant, doctors, clinic_now().date())
+        print("Topped up: vendors linked to stock, 12 patients due for recall.")
     finally:
         db.close()
 
@@ -200,4 +255,7 @@ def _bill(db, patient, appt, reason, price, when_utc, paid_share):
 
 
 if __name__ == "__main__":
-    run(force="--force" in sys.argv)
+    if "--top-up" in sys.argv:
+        top_up()
+    else:
+        run(force="--force" in sys.argv)

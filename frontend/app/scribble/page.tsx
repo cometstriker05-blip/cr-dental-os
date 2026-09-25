@@ -194,7 +194,7 @@ export default function ScribblePage() {
     <div>
       <div className="flex items-center justify-between mb-4 gap-3 flex-wrap">
         <div>
-          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Scribble</h2>
+          <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink">Scribble</h2>
           <p className="text-sm text-muted">Write a patient like the diary — pause, and it&apos;s added automatically.</p>
         </div>
         <div className="flex items-center gap-2">

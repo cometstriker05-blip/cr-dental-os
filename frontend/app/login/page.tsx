@@ -43,7 +43,7 @@ function LoginForm() {
   return (
     <AuthLayout title="Welcome back" subtitle="Sign in to the CR Dental Care console">
       {params.get("expired") && !error && (
-        <p className="text-sm text-ink bg-primary/10 border border-primary/20 rounded-md px-3 py-2 mb-4">
+        <p className="text-sm text-ink bg-clinical/10 border border-clinical/20 rounded-md px-3 py-2 mb-4">
           Your session ended. Please sign in again.
         </p>
       )}
@@ -66,7 +66,7 @@ function LoginForm() {
         </div>
         <PasswordField label="Password" value={password} onChange={setPassword} />
         <div className="flex justify-end -mt-2">
-          <Link href="/forgot-password" className="text-xs text-primary hover:underline">
+          <Link href="/forgot-password" className="text-xs text-clinical hover:underline">
             Forgot password?
           </Link>
         </div>

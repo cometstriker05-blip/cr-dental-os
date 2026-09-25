@@ -3,6 +3,8 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
+import PageHeader from "@/components/PageHeader";
+import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
 import PatientForm from "@/components/PatientForm";
@@ -58,16 +60,12 @@ function PatientsInner() {
 
   return (
     <div>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Patients</h2>
-          <p className="text-sm text-muted">Search, register and open patient charts.</p>
-        </div>
-        <div className="flex gap-2">
-          <Button asChild variant="outline"><Link href="/patients/import">Import records</Link></Button>
-          <Button onClick={() => setShowForm(true)}>+ New patient</Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow="Clinic"
+        title="Patients"
+        description="Search, register and open patient charts."
+        actions={<><Button asChild variant="outline"><Link href="/patients/import">Import records</Link></Button><Button onClick={() => setShowForm(true)}><Plus size={16} /> Patient</Button></>}
+      />
 
       <label htmlFor="patient-search" className="sr-only">Search patients</label>
       <input
@@ -77,7 +75,7 @@ function PatientsInner() {
         placeholder="Search by name or phone…"
         value={search}
         onChange={(e) => setSearch(e.target.value)}
-        className="w-full border border-line rounded-lg px-4 py-2.5 text-sm mb-5 bg-surface text-ink shadow-card focus:outline-none focus:ring-2 focus:ring-primary/30"
+        className="w-full border border-line rounded-lg px-4 py-2.5 text-sm mb-5 bg-surface text-ink shadow-card focus:outline-none focus:ring-2 focus:ring-clinical/30"
       />
 
       {error && <p className="text-sm text-danger mb-4" role="alert">{error}</p>}
@@ -95,7 +93,7 @@ function PatientsInner() {
           const meta = [p.phone, age != null ? `${age} yrs` : null, p.gender].filter(Boolean).join(" · ");
           return (
             <Link key={p.id} href={`/patients/${p.id}`} className="px-5 py-3.5 flex items-center gap-4 hover:bg-paper transition-colors">
-              <div className="w-10 h-10 rounded-full bg-primary/10 flex items-center justify-center text-primary font-semibold text-sm shrink-0">
+              <div className="w-10 h-10 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-semibold text-sm shrink-0">
                 {p.full_name.charAt(0).toUpperCase()}
               </div>
               <div className="flex-1 min-w-0">
@@ -111,7 +109,7 @@ function PatientsInner() {
               </div>
               <div className="hidden md:block text-right text-xs w-36 shrink-0">
                 {p.next_visit ? (
-                  <p className="text-primary">Next: {dayLabel(p.next_visit)}</p>
+                  <p className="text-clinical">Next: {dayLabel(p.next_visit)}</p>
                 ) : p.last_visit ? (
                   <p className="text-muted">Last visit {formatDate(p.last_visit)}</p>
                 ) : (

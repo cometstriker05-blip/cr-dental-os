@@ -2,6 +2,8 @@
 
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import PageHeader from "@/components/PageHeader";
+import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
 import PatientPicker, { type PickedPatient } from "@/components/PatientPicker";
@@ -79,13 +81,12 @@ export default function LabPage() {
 
   return (
     <div>
-      <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 mb-6">
-        <div>
-          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Lab Work</h2>
-          <p className="text-sm text-muted">Crowns, bridges, dentures and aligners sent to dental labs.</p>
-        </div>
-        <Button onClick={openForm}>+ New lab case</Button>
-      </div>
+      <PageHeader
+        eyebrow="Clinic"
+        title="Lab work"
+        description="Crowns, bridges, dentures and aligners sent to dental labs."
+        actions={<><Button onClick={openForm}><Plus size={16} /> Lab case</Button></>}
+      />
 
       {(overdue > 0 || ready > 0) && (
         <div className="flex flex-wrap gap-2 mb-4 text-sm">
@@ -94,10 +95,10 @@ export default function LabPage() {
         </div>
       )}
 
-      <div className="inline-flex rounded-lg border border-line p-0.5 text-sm mb-4" role="tablist">
+      <div className="inline-flex rounded-lg bg-ink/[0.05] p-0.5 text-sm mb-4" role="tablist">
         {([["open", "In progress"], ["done", "Delivered / cancelled"]] as const).map(([k, l]) => (
           <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={`px-3 py-1.5 rounded-md ${tab === k ? "bg-primary text-white" : "text-muted hover:text-ink"}`}>{l}</button>
+            className={`px-3 py-1.5 rounded-md ${tab === k ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink"}`}>{l}</button>
         ))}
       </div>
 
@@ -109,7 +110,7 @@ export default function LabPage() {
             <div key={c.id} className="px-5 py-4 flex flex-wrap items-center gap-4 text-sm">
               <div className="flex-1 min-w-[14rem]">
                 <p className="font-medium">
-                  <Link href={`/patients/${c.patient_id}`} className="text-ink hover:text-primary">{c.patient_name || "Patient"}</Link>
+                  <Link href={`/patients/${c.patient_id}`} className="text-ink hover:text-clinical">{c.patient_name || "Patient"}</Link>
                   <span className="text-muted"> — {titleCase(c.case_type)}{c.tooth_numbers ? ` · tooth ${c.tooth_numbers}` : ""}</span>
                 </p>
                 <p className="text-muted text-xs">
@@ -154,7 +155,7 @@ export default function LabPage() {
             <div className="flex flex-wrap gap-1.5">
               {CASE_TYPES.map((t) => (
                 <button key={t} type="button" onClick={() => setForm({ ...form, case_type: t })}
-                  className={`px-3 py-1.5 rounded-md border text-xs ${form.case_type === t ? "border-primary bg-primary/10 text-primary font-medium" : "border-line text-muted hover:text-ink"}`}>
+                  className={`px-3 py-1.5 rounded-md border text-xs ${form.case_type === t ? "border-clinical bg-clinical/10 text-clinical font-medium" : "border-line text-muted hover:text-ink"}`}>
                   {titleCase(t)}
                 </button>
               ))}

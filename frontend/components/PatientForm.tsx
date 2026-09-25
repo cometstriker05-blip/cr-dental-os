@@ -44,7 +44,7 @@ function listHas(text: string, item: string) {
   return text.split(",").some((s) => s.trim().toLowerCase() === item.toLowerCase());
 }
 
-const input = "w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-primary/30";
+const input = "w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink focus:outline-none focus:ring-2 focus:ring-clinical/30";
 
 /** Registration (no `patient`) and full edit (with `patient`). */
 export default function PatientForm({
@@ -147,7 +147,7 @@ export default function PatientForm({
           {CHIEF_COMPLAINTS.map((c) => (
             <button key={c} type="button" aria-pressed={form.chief_complaint === c}
               onClick={() => set("chief_complaint", form.chief_complaint === c ? "" : c)}
-              className={`text-xs px-2.5 py-1 rounded-full border ${form.chief_complaint === c ? "bg-primary text-white border-primary" : "border-line text-muted hover:text-ink"}`}>
+              className={`text-xs px-2.5 py-1 rounded-full border ${form.chief_complaint === c ? "bg-clinical text-white border-clinical" : "border-line text-muted hover:text-ink"}`}>
               {c}
             </button>
           ))}
@@ -194,7 +194,7 @@ export default function PatientForm({
       </div>
 
       {!showMore ? (
-        <button type="button" onClick={() => setShowMore(true)} className="text-sm text-primary hover:underline">
+        <button type="button" onClick={() => setShowMore(true)} className="text-sm text-clinical hover:underline">
           + Email, dental history, insurance, language
         </button>
       ) : (

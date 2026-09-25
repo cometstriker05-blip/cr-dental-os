@@ -14,7 +14,7 @@ let counter = 0;
 const KIND_STYLES: Record<ToastKind, string> = {
   success: "border-success/30 bg-success/10 text-success",
   error: "border-danger/30 bg-danger/10 text-danger",
-  info: "border-primary/30 bg-primary/10 text-primary",
+  info: "border-clinical/30 bg-clinical/10 text-clinical",
 };
 
 const ICONS: Record<ToastKind, string> = {

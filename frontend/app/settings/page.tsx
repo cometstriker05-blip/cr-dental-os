@@ -479,7 +479,7 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight mb-1">Settings</h2>
+      <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink mb-1">Settings</h2>
       <p className="text-sm text-muted mb-8">Clinic details and connected services. Changes take effect immediately.</p>
 
       <ClinicProfileCard canEdit={me?.role === "admin"} />

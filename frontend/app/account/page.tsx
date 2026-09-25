@@ -71,7 +71,7 @@ export default function AccountPage() {
 
   return (
     <div className="max-w-2xl">
-      <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">My account</h2>
+      <h2 className="font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink">My account</h2>
       <p className="text-sm text-muted mb-8">
         {me ? <>Signed in as <span className="text-ink">{me.email}</span> · <span className="capitalize">{me.role}</span></> : "Loading…"}
       </p>

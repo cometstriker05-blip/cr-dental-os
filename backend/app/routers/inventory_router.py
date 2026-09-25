@@ -68,9 +68,14 @@ def record_movement(
     if not item:
         raise HTTPException(status_code=404, detail="Inventory item not found")
 
+    if payload.movement_type != models.StockMovementType.ADJUST and payload.quantity <= 0:
+        raise HTTPException(status_code=400, detail="Quantity must be more than zero")
     if payload.movement_type in (models.StockMovementType.CONSUME, models.StockMovementType.RETURN):
         if payload.quantity > item.quantity_on_hand:
-            raise HTTPException(status_code=400, detail="Cannot remove more stock than is on hand")
+            raise HTTPException(
+                status_code=400,
+                detail=f"Only {item.quantity_on_hand:g} {item.unit} of {item.name} left — update the count with Add first if that's wrong",
+            )
         item.quantity_on_hand -= payload.quantity
     elif payload.movement_type == models.StockMovementType.RECEIVE:
         item.quantity_on_hand += payload.quantity

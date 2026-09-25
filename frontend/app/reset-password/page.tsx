@@ -19,7 +19,7 @@ function ResetForm() {
   if (!token) {
     return (
       <AuthLayout title="Link incomplete" subtitle="This reset link is missing its code.">
-        <Link href="/forgot-password" className="text-sm text-primary hover:underline">
+        <Link href="/forgot-password" className="text-sm text-clinical hover:underline">
           Request a new reset link
         </Link>
       </AuthLayout>
