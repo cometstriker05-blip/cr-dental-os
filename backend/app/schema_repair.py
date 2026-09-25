@@ -45,9 +45,11 @@ _COLUMN_STATEMENTS = [
     "ALTER TABLE invoices ADD COLUMN IF NOT EXISTS notes TEXT",
     "ALTER TABLE invoices ADD COLUMN IF NOT EXISTS created_by VARCHAR",
     "ALTER TABLE payments ADD COLUMN IF NOT EXISTS recorded_by VARCHAR",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS qualification VARCHAR",
+    "ALTER TABLE users ADD COLUMN IF NOT EXISTS registration_number VARCHAR",
 ]
 
-_EXPECTED_TABLES = ["treatment_plans", "treatment_plan_items", "patient_documents"]
+_EXPECTED_TABLES = ["treatment_plans", "treatment_plan_items", "patient_documents", "clinic_profile"]
 
 
 def repair() -> dict:

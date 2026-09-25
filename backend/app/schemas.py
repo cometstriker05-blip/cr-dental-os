@@ -29,6 +29,8 @@ class UserCreate(BaseModel):
     password: str
     role: UserRole = UserRole.RECEPTIONIST
     specialization: Optional[str] = None
+    qualification: Optional[str] = None
+    registration_number: Optional[str] = None
 
 
 class UserOut(BaseModel):
@@ -39,6 +41,8 @@ class UserOut(BaseModel):
     phone: Optional[str] = None
     role: UserRole
     specialization: Optional[str] = None
+    qualification: Optional[str] = None
+    registration_number: Optional[str] = None
     is_active: bool
     must_change_password: bool = False
     last_login_at: Optional[UtcDatetime] = None
@@ -59,6 +63,8 @@ class ProfileUpdate(BaseModel):
     name: Optional[str] = None
     phone: Optional[str] = None
     specialization: Optional[str] = None
+    qualification: Optional[str] = None
+    registration_number: Optional[str] = None
 
 
 class ChangePasswordRequest(BaseModel):
@@ -84,6 +90,27 @@ class StaffUpdate(BaseModel):
     phone: Optional[str] = None
     role: Optional[UserRole] = None
     specialization: Optional[str] = None
+    qualification: Optional[str] = None
+    registration_number: Optional[str] = None
+
+
+class ClinicProfileBase(BaseModel):
+    clinic_name: str = "CR Dental Care"
+    tagline: Optional[str] = None
+    address: Optional[str] = None
+    phone: Optional[str] = None
+    email: Optional[str] = None
+    website: Optional[str] = None
+    gstin: Optional[str] = None
+    lead_doctor: Optional[str] = None
+    invoice_footer: Optional[str] = None
+    prescription_footer: Optional[str] = None
+    working_hours: Optional[str] = None
+
+
+class ClinicProfileOut(ClinicProfileBase):
+    model_config = ConfigDict(from_attributes=True)
+    updated_at: Optional[UtcDatetime] = None
 
 
 # ---------- Patients ----------
@@ -237,6 +264,8 @@ class ClinicalNoteOut(BaseModel):
     prescription: Optional[str] = None
     created_at: UtcDatetime
     doctor_name: Optional[str] = None
+    doctor_qualification: Optional[str] = None
+    doctor_registration_number: Optional[str] = None
 
 
 # ---------- Billing ----------

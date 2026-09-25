@@ -34,7 +34,7 @@ function lastSeen(iso?: string | null) {
   return `Last sign-in ${d.toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`;
 }
 
-const EMPTY_FORM = { name: "", email: "", password: "", role: "doctor", specialization: "", phone: "" };
+const EMPTY_FORM = { name: "", email: "", password: "", role: "doctor", specialization: "", phone: "", qualification: "", registration_number: "" };
 
 export default function StaffPage() {
   const { toast } = useToast();
@@ -93,6 +93,8 @@ export default function StaffPage() {
         phone: editing.phone || null,
         role: editing.role,
         specialization: editing.role === "doctor" ? editing.specialization || null : null,
+        qualification: editing.role === "doctor" ? editing.qualification || null : null,
+        registration_number: editing.role === "doctor" ? editing.registration_number || null : null,
       });
       toast("Staff details saved", "success");
       setEditing(null);
@@ -205,7 +207,7 @@ export default function StaffPage() {
                   )}
                 </p>
                 <p className="text-muted text-xs mt-0.5">
-                  {[s.specialization, s.email, s.phone].filter(Boolean).join(" · ")}
+                  {[s.qualification, s.specialization, s.registration_number ? `Reg. ${s.registration_number}` : null, s.email, s.phone].filter(Boolean).join(" · ")}
                 </p>
                 <p className="text-muted/80 text-[11px] mt-0.5">{lastSeen(s.last_login_at)}</p>
               </div>
@@ -256,9 +258,19 @@ export default function StaffPage() {
             <Input id="sf-name" required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} />
           </div>
           {form.role === "doctor" && (
-            <div>
-              <Label htmlFor="sf-spec">Specialization</Label>
-              <Input id="sf-spec" placeholder="e.g. Endodontics" value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} />
+            <div className="grid grid-cols-2 gap-3">
+              <div>
+                <Label htmlFor="sf-spec">Specialization</Label>
+                <Input id="sf-spec" placeholder="e.g. Endodontics" value={form.specialization} onChange={(e) => setForm({ ...form, specialization: e.target.value })} />
+              </div>
+              <div>
+                <Label htmlFor="sf-qual">Qualification</Label>
+                <Input id="sf-qual" placeholder="e.g. BDS, MDS" value={form.qualification} onChange={(e) => setForm({ ...form, qualification: e.target.value })} />
+              </div>
+              <div className="col-span-2">
+                <Label htmlFor="sf-reg">Dental Council registration no.</Label>
+                <Input id="sf-reg" placeholder="Printed on prescriptions" value={form.registration_number} onChange={(e) => setForm({ ...form, registration_number: e.target.value })} />
+              </div>
             </div>
           )}
           <div className="grid grid-cols-2 gap-3">
@@ -316,9 +328,19 @@ export default function StaffPage() {
               {me?.id === editing.id && <p className="text-xs text-muted mt-1">You can't change your own role.</p>}
             </div>
             {editing.role === "doctor" && (
-              <div>
-                <Label htmlFor="ef-spec">Specialization</Label>
-                <Input id="ef-spec" value={editing.specialization || ""} onChange={(e) => setEditing({ ...editing, specialization: e.target.value })} />
+              <div className="grid grid-cols-2 gap-3">
+                <div>
+                  <Label htmlFor="ef-spec">Specialization</Label>
+                  <Input id="ef-spec" value={editing.specialization || ""} onChange={(e) => setEditing({ ...editing, specialization: e.target.value })} />
+                </div>
+                <div>
+                  <Label htmlFor="ef-qual">Qualification</Label>
+                  <Input id="ef-qual" value={editing.qualification || ""} onChange={(e) => setEditing({ ...editing, qualification: e.target.value })} />
+                </div>
+                <div className="col-span-2">
+                  <Label htmlFor="ef-reg">Dental Council registration no.</Label>
+                  <Input id="ef-reg" value={editing.registration_number || ""} onChange={(e) => setEditing({ ...editing, registration_number: e.target.value })} />
+                </div>
               </div>
             )}
             <p className="text-xs text-muted">Sign-in email: {editing.email}</p>

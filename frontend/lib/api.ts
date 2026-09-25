@@ -123,7 +123,7 @@ export const api = {
       body: JSON.stringify({ email, password }),
     }),
   me: () => request<any>("/auth/me"),
-  updateMe: (data: { name?: string; phone?: string; specialization?: string }) =>
+  updateMe: (data: Record<string, string | undefined>) =>
     request<any>("/auth/me", { method: "PATCH", body: JSON.stringify(data) }),
   changePassword: (current_password: string, new_password: string) =>
     request<{ access_token: string; user: any }>("/auth/change-password", {
@@ -241,6 +241,9 @@ export const api = {
     request<any>(`/reminders/recall/${patientId}`, { method: "POST", body: JSON.stringify({ channel }) }),
 
   dashboardSummary: () => request<any>("/dashboard/summary"),
+
+  getClinicProfile: () => request<any>("/clinic"),
+  saveClinicProfile: (data: any) => request<any>("/clinic", { method: "PUT", body: JSON.stringify(data) }),
 
   // Branches
   listBranches: (includeInactive?: boolean) =>

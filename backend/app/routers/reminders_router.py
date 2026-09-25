@@ -24,8 +24,12 @@ router = APIRouter(prefix="/api/reminders", tags=["reminders"])
 
 STAFF_ROLES = (models.UserRole.ADMIN, models.UserRole.RECEPTIONIST, models.UserRole.DOCTOR)
 
-CLINIC_NAME = "CR Dental Care"
-CLINIC_PHONE = "+91 98416 30787"
+
+
+def _clinic(db: Session):
+    from app.routers.clinic_router import get_profile
+    p = get_profile(db)
+    return p.clinic_name, p.phone or ""
 
 
 class ReminderRequest(BaseModel):
@@ -45,7 +49,7 @@ def _deliver(db: Session, channel: models.MessageChannel, to: str, body: str, su
     elif channel == models.MessageChannel.WHATSAPP:
         send_whatsapp(db, to, body)
     elif channel == models.MessageChannel.EMAIL:
-        send_email(db, to, subject or f"{CLINIC_NAME}", body)
+        send_email(db, to, subject or _clinic(db)[0], body)
     else:
         raise NotificationError(f"Unsupported channel: {channel}")
 
@@ -90,10 +94,11 @@ def send_appointment_reminder(
     doctor = db.query(models.User).filter(models.User.id == appt.doctor_id).first()
     doctor_last = doctor.name.split(" ")[-1] if doctor and doctor.name else ""
     when = appt.start_time.strftime("%d %b %Y at %I:%M %p")
+    clinic_name, clinic_phone = _clinic(db)
     body = (
         f"Hi {patient.full_name}, this is a reminder of your appointment "
-        f"{('with Dr. ' + doctor_last + ' ') if doctor_last else ''}at {CLINIC_NAME} on {when}. "
-        f"Reply YES to confirm, or call {CLINIC_PHONE} to reschedule."
+        f"{('with Dr. ' + doctor_last + ' ') if doctor_last else ''}at {clinic_name} on {when}. "
+        f"Reply YES to confirm" + (f", or call {clinic_phone} to reschedule." if clinic_phone else ".")
     )
     log = _log_and_send(db, patient.id, payload.channel, patient.phone, body)
     if log.status == models.MessageStatus.SENT:
@@ -148,9 +153,10 @@ def send_recall(
     if not patient.phone:
         raise HTTPException(status_code=400, detail="Patient has no phone number on file")
 
+    clinic_name, clinic_phone = _clinic(db)
     body = (
-        f"Hi {patient.full_name}, it's been a while since your last visit to {CLINIC_NAME}. "
+        f"Hi {patient.full_name}, it's been a while since your last visit to {clinic_name}. "
         f"A routine dental check-up helps catch problems early. "
-        f"Call {CLINIC_PHONE} to book your appointment."
+        + (f"Call {clinic_phone} to book your appointment." if clinic_phone else "Reply to book your appointment.")
     )
     return _log_and_send(db, patient.id, payload.channel, patient.phone, body)

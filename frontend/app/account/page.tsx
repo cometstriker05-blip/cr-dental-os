@@ -11,7 +11,7 @@ import { useToast } from "@/components/Toast";
 export default function AccountPage() {
   const { toast } = useToast();
   const [me, setMe] = useState<any>(null);
-  const [profile, setProfile] = useState({ name: "", phone: "", specialization: "" });
+  const [profile, setProfile] = useState({ name: "", phone: "", specialization: "", qualification: "", registration_number: "" });
   const [savingProfile, setSavingProfile] = useState(false);
 
   const [current, setCurrent] = useState("");
@@ -23,7 +23,10 @@ export default function AccountPage() {
   useEffect(() => {
     api.me().then((u) => {
       setMe(u);
-      setProfile({ name: u.name || "", phone: u.phone || "", specialization: u.specialization || "" });
+      setProfile({
+        name: u.name || "", phone: u.phone || "", specialization: u.specialization || "",
+        qualification: u.qualification || "", registration_number: u.registration_number || "",
+      });
     });
   }, []);
 
@@ -32,7 +35,11 @@ export default function AccountPage() {
     setSavingProfile(true);
     try {
       const data: any = { name: profile.name, phone: profile.phone };
-      if (me?.role === "doctor") data.specialization = profile.specialization;
+      if (me?.role === "doctor") {
+        data.specialization = profile.specialization;
+        data.qualification = profile.qualification;
+        data.registration_number = profile.registration_number;
+      }
       setMe(await api.updateMe(data));
       toast("Profile saved", "success");
     } catch (err: any) {
@@ -83,10 +90,20 @@ export default function AccountPage() {
               <Input id="acc-phone" inputMode="tel" value={profile.phone} onChange={(e) => setProfile({ ...profile, phone: e.target.value })} />
             </div>
             {me?.role === "doctor" && (
-              <div>
-                <Label htmlFor="acc-spec">Specialization</Label>
-                <Input id="acc-spec" value={profile.specialization} onChange={(e) => setProfile({ ...profile, specialization: e.target.value })} />
-              </div>
+              <>
+                <div>
+                  <Label htmlFor="acc-spec">Specialization</Label>
+                  <Input id="acc-spec" value={profile.specialization} onChange={(e) => setProfile({ ...profile, specialization: e.target.value })} />
+                </div>
+                <div>
+                  <Label htmlFor="acc-qual">Qualification</Label>
+                  <Input id="acc-qual" placeholder="e.g. BDS, MDS" value={profile.qualification} onChange={(e) => setProfile({ ...profile, qualification: e.target.value })} />
+                </div>
+                <div>
+                  <Label htmlFor="acc-reg">Dental Council registration no.</Label>
+                  <Input id="acc-reg" placeholder="Printed on your prescriptions" value={profile.registration_number} onChange={(e) => setProfile({ ...profile, registration_number: e.target.value })} />
+                </div>
+              </>
             )}
           </div>
           <Button type="submit" disabled={savingProfile || !me}>{savingProfile ? "Saving…" : "Save profile"}</Button>

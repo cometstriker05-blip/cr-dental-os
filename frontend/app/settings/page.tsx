@@ -2,6 +2,86 @@
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import { setClinic } from "@/lib/clinic";
+import { Button } from "@/components/ui/button";
+import { Label } from "@/components/ui/label";
+import { useToast } from "@/components/Toast";
+
+const PROFILE_FIELDS: { key: string; label: string; hint?: string; wide?: boolean; multiline?: boolean }[] = [
+  { key: "clinic_name", label: "Clinic name" },
+  { key: "lead_doctor", label: "Lead doctor (letterhead)", hint: "e.g. Dr. C. Vijai Krishnan, MDS" },
+  { key: "tagline", label: "Speciality line", wide: true },
+  { key: "address", label: "Address", wide: true },
+  { key: "phone", label: "Phone", hint: "Used in reminder messages too" },
+  { key: "email", label: "Email" },
+  { key: "website", label: "Website" },
+  { key: "gstin", label: "GSTIN", hint: "Printed on invoices when set" },
+  { key: "working_hours", label: "Working hours", hint: "e.g. Mon–Sat 10am–1pm, 5pm–9pm", wide: true },
+  { key: "invoice_footer", label: "Invoice footer", hint: "e.g. payment terms or a thank-you line", wide: true, multiline: true },
+  { key: "prescription_footer", label: "Advice printed on prescriptions", hint: "e.g. general post-treatment instructions", wide: true, multiline: true },
+];
+
+function ClinicProfileCard({ canEdit }: { canEdit: boolean }) {
+  const { toast } = useToast();
+  const [form, setForm] = useState<Record<string, string>>({});
+  const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    api.getClinicProfile().then((p) => {
+      const f: Record<string, string> = {};
+      PROFILE_FIELDS.forEach(({ key }) => { f[key] = p[key] ?? ""; });
+      setForm(f);
+    }).catch(() => {});
+  }, []);
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault();
+    setSaving(true);
+    try {
+      const payload: Record<string, string | null> = {};
+      Object.entries(form).forEach(([k, v]) => { payload[k] = v.trim() || null; });
+      const saved = await api.saveClinicProfile(payload);
+      setClinic(saved);
+      toast("Clinic profile saved — printouts use it right away", "success");
+    } catch (err: any) {
+      toast(err.message, "error");
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <form onSubmit={save} className="border border-line rounded-xl bg-surface shadow-card p-6 mb-10">
+      <h3 className="text-base font-medium text-ink mb-1">Clinic profile</h3>
+      <p className="text-xs text-muted mb-5">Appears on the letterhead of invoices, receipts, prescriptions and day sheets, and in patient reminders.</p>
+      <div className="grid sm:grid-cols-2 gap-4">
+        {PROFILE_FIELDS.map((f) => (
+          <div key={f.key} className={f.wide ? "sm:col-span-2" : ""}>
+            <Label htmlFor={`cp-${f.key}`}>{f.label}</Label>
+            {f.multiline ? (
+              <textarea id={`cp-${f.key}`} rows={2} disabled={!canEdit} value={form[f.key] || ""}
+                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink disabled:opacity-60" />
+            ) : (
+              <input id={`cp-${f.key}`} disabled={!canEdit} required={f.key === "clinic_name"} value={form[f.key] || ""}
+                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
+                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink disabled:opacity-60" />
+            )}
+            {f.hint && <p className="text-[11px] text-muted mt-1">{f.hint}</p>}
+          </div>
+        ))}
+      </div>
+      <p className="text-xs text-muted mt-4">
+        Each doctor&apos;s qualification and Dental Council registration number are set on their staff profile and printed on their prescriptions.
+      </p>
+      {canEdit ? (
+        <Button type="submit" className="mt-5" disabled={saving}>{saving ? "Saving…" : "Save clinic profile"}</Button>
+      ) : (
+        <p className="text-xs text-muted mt-4">Only admins can change these details.</p>
+      )}
+    </form>
+  );
+}
 
 const PROVIDER_LABELS: Record<string, string> = {
   smtp: "Email (SMTP)",
@@ -379,6 +459,9 @@ export default function SettingsPage() {
   const [catalog, setCatalog] = useState<Record<string, string[]>>({});
   const [configured, setConfigured] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
+  const [me, setMe] = useState<any>(null);
+
+  useEffect(() => { api.me().then(setMe).catch(() => {}); }, []);
 
   async function loadAll() {
     try {
@@ -397,14 +480,15 @@ export default function SettingsPage() {
   return (
     <div>
       <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight mb-1">Settings</h2>
-      <p className="text-sm text-muted mb-8">
-        Connect email, SMS, WhatsApp, and payment providers — no redeploy needed, changes take
-        effect immediately.
-      </p>
+      <p className="text-sm text-muted mb-8">Clinic details and connected services. Changes take effect immediately.</p>
 
-      {error && <p className="text-sm text-red-600 mb-4">{error}</p>}
+      <ClinicProfileCard canEdit={me?.role === "admin"} />
+
+      <h3 className="text-base font-medium text-ink mb-1">Integrations</h3>
+      <p className="text-sm text-muted mb-4">Connect email, SMS, WhatsApp and AI providers — no redeploy needed.</p>
+      {error && !error.includes("permission") && <p className="text-sm text-danger mb-4">{error}</p>}
       {error?.includes("permission") && (
-        <p className="text-sm text-accent mb-4">Only admin accounts can manage integrations.</p>
+        <p className="text-sm text-muted mb-4">Only admin accounts can manage integrations.</p>
       )}
 
       <div className="space-y-4">

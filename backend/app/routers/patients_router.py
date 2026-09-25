@@ -202,12 +202,16 @@ def patient_timeline(
         .all()
     )
     doctors = {
-        u.id: u.name for u in db.query(models.User).filter(models.User.id.in_({n.doctor_id for n in notes}))
+        u.id: u for u in db.query(models.User).filter(models.User.id.in_({n.doctor_id for n in notes}))
     } if notes else {}
     note_out = []
     for n in notes:
         item = schemas.ClinicalNoteOut.model_validate(n)
-        item.doctor_name = doctors.get(n.doctor_id)
+        doc = doctors.get(n.doctor_id)
+        if doc:
+            item.doctor_name = doc.name
+            item.doctor_qualification = doc.qualification
+            item.doctor_registration_number = doc.registration_number
         note_out.append(item)
     return {
         "appointments": _with_names(db, appointments),

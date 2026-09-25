@@ -60,6 +60,8 @@ def register(
         hashed_password=hash_password(payload.password),
         role=payload.role,
         specialization=payload.specialization,
+        qualification=payload.qualification,
+        registration_number=payload.registration_number,
         # The admin chose this password, so the staff member picks their own
         # on first sign-in.
         must_change_password=True,

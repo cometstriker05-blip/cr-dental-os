@@ -101,6 +101,8 @@ class User(Base):
 
     # If role == DOCTOR
     specialization = Column(String, nullable=True)
+    qualification = Column(String, nullable=True)        # e.g. "BDS, MDS (Prosthodontics)"
+    registration_number = Column(String, nullable=True)  # State Dental Council reg. no. — printed on prescriptions
 
     # If role == PATIENT, link to patient record
     patient_id = Column(String, ForeignKey("patients.id"), nullable=True)
@@ -797,5 +799,29 @@ class VoicePersonaSettings(Base):
     persona_name = Column(String, nullable=True)  # human label, e.g. "Priya - warm, formal"
     greeting_script = Column(Text, nullable=True)
     review_link = Column(String, nullable=True)  # Google review URL sent after positive feedback calls
+    updated_by = Column(String, ForeignKey("users.id"), nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# =========================================================================
+# Clinic profile — letterhead, invoice and prescription details.
+# Single-row table; editable by admins in Settings.
+# =========================================================================
+
+class ClinicProfile(Base):
+    __tablename__ = "clinic_profile"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    clinic_name = Column(String, nullable=False, default="CR Dental Care")
+    tagline = Column(String, nullable=True)
+    address = Column(Text, nullable=True)
+    phone = Column(String, nullable=True)
+    email = Column(String, nullable=True)
+    website = Column(String, nullable=True)
+    gstin = Column(String, nullable=True)
+    lead_doctor = Column(String, nullable=True)       # shown under the clinic name on the letterhead
+    invoice_footer = Column(Text, nullable=True)
+    prescription_footer = Column(Text, nullable=True)  # e.g. general post-treatment advice
+    working_hours = Column(String, nullable=True)
     updated_by = Column(String, ForeignKey("users.id"), nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

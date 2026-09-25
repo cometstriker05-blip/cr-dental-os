@@ -9,6 +9,7 @@ import { Logo } from "@/components/Logo";
 import CommandPalette, { useCommandPalette } from "@/components/CommandPalette";
 import ShortcutsHelp, { useShortcutsHelp } from "@/components/ShortcutsHelp";
 import { AI_ENABLED, INTEGRATIONS_ENABLED } from "@/lib/config";
+import { getClinic, onClinicChange, setClinic } from "@/lib/clinic";
 
 // Reachable without signing in; rendered without the app chrome.
 const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password"]);
@@ -79,6 +80,24 @@ function ThemeToggle() {
         </svg>
       )}
     </button>
+  );
+}
+
+function ClinicFooter() {
+  const [clinic, setLocal] = useState(getClinic());
+  useEffect(() => {
+    const off = onClinicChange(setLocal);
+    return () => { off(); };
+  }, []);
+  const tel = (clinic.phone || "").replace(/[^\d+]/g, "");
+  return (
+    <div className="mt-3 px-3 pt-3 border-t border-brandDarkLine">
+      {clinic.lead_doctor && <p className="text-[11px] text-white/60 font-medium">{clinic.lead_doctor}</p>}
+      {clinic.tagline && <p className="text-[10px] text-white/35 leading-relaxed">{clinic.tagline}</p>}
+      {clinic.phone && (
+        <a href={`tel:${tel}`} className="text-[10px] text-white/45 hover:text-white transition-colors">📞 {clinic.phone}</a>
+      )}
+    </div>
   );
 }
 
@@ -186,15 +205,7 @@ function SidebarContent({
         >
           Sign out
         </button>
-        <div className="mt-3 px-3 pt-3 border-t border-brandDarkLine">
-          <p className="text-[11px] text-white/60 font-medium">Dr. C. Vijai Krishnan, MDS</p>
-          <p className="text-[10px] text-white/35 leading-relaxed">
-            Oral &amp; Maxillofacial Prosthodontist &amp; Implantologist
-          </p>
-          <a href="tel:+919841630787" className="text-[10px] text-white/45 hover:text-white transition-colors">
-            📞 98416 30787
-          </a>
-        </div>
+        <ClinicFooter />
       </div>
     </>
   );
@@ -258,6 +269,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
       })
       .catch(() => {});
     api.listBranches().then(setBranches).catch(() => {});
+    api.getClinicProfile().then(setClinic).catch(() => {});
     // Re-validating on every navigation is deliberate: it catches a session
     // revoked in another tab without waiting for the next failed request.
   }, [pathname, router, isPublic]);

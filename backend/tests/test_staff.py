@@ -39,3 +39,29 @@ def test_edit_staff(client, db, admin_headers):
 
 def test_unknown_staff_404(client, admin_headers):
     assert client.patch("/api/staff/nope/deactivate", headers=admin_headers).status_code == 404
+
+
+def test_clinic_profile_defaults_and_update(client, admin_headers, db):
+    from tests.conftest import make_user, login
+    profile = client.get("/api/clinic", headers=admin_headers).json()
+    assert profile["clinic_name"] == "CR Dental Care"
+    res = client.put("/api/clinic", headers=admin_headers, json={**profile, "gstin": "33ABCDE1234F1Z5", "phone": "+91 90000 00000"})
+    assert res.status_code == 200
+    assert res.json()["gstin"] == "33ABCDE1234F1Z5"
+    desk = make_user(db, models.UserRole.RECEPTIONIST)
+    desk_headers = login(client, desk.email)
+    assert client.get("/api/clinic", headers=desk_headers).json()["phone"] == "+91 90000 00000"
+    assert client.put("/api/clinic", headers=desk_headers, json=profile).status_code == 403
+
+
+def test_doctor_registration_number_on_notes(client, admin_headers, patient):
+    res = client.post("/api/auth/register", headers=admin_headers, json={
+        "name": "Dr. Kavya", "email": "kavya@clinicos.dev", "password": "Temp-pass-99", "role": "doctor",
+        "qualification": "BDS, MDS", "registration_number": "TN-12345",
+    })
+    assert res.json()["registration_number"] == "TN-12345"
+    headers = login(client, "kavya@clinicos.dev", "Temp-pass-99")
+    client.post("/api/clinical-notes", headers=headers, json={"patient_id": patient.id, "note": "Scaling done"})
+    note = client.get(f"/api/patients/{patient.id}/timeline", headers=headers).json()["clinical_notes"][0]
+    assert note["doctor_registration_number"] == "TN-12345"
+    assert note["doctor_qualification"] == "BDS, MDS"
