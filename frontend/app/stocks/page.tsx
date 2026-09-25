@@ -8,6 +8,7 @@ import PageHeader from "@/components/PageHeader";
 import StatCard from "@/components/StatCard";
 import StatusBadge from "@/components/StatusBadge";
 import Segmented from "@/components/Segmented";
+import Tabs from "@/components/Tabs";
 import EmptyState from "@/components/EmptyState";
 import Modal from "@/components/Modal";
 import { RowsSkeleton } from "@/components/Skeleton";
@@ -150,24 +151,24 @@ function InventoryInner() {
   return (
     <div>
       <PageHeader
-        eyebrow="Practice"
         title="Inventory"
-        description="Materials, consumables and orders from your dental suppliers."
         actions={
           <>
-            <Segmented label="Section" value={tab} onChange={setTab} options={[["items", "Items"], ["orders", "Orders"], ["vendors", "Vendors"]]} />
-            {tab === "items" && <Button onClick={() => setItemForm({ name: "", category: "Consumable", unit: "box", quantity_on_hand: "", reorder_threshold: "", unit_cost: "", vendor_id: "" })}><Plus size={16} /> Item</Button>}
-            {tab === "orders" && <Button disabled={!vendors.length || !items?.length} onClick={() => setOrderForm({ vendor_id: vendors[0]?.id || "", item_id: items?.[0]?.id || "", quantity_ordered: 1, unit_cost: "", notes: "" })}><Plus size={16} /> Order</Button>}
-            {tab === "vendors" && <Button onClick={() => setVendorForm({ name: "", contact_person: "", phone: "", email: "" })}><Plus size={16} /> Vendor</Button>}
+            {tab === "items" && <Button onClick={() => setItemForm({ name: "", category: "Consumable", unit: "box", quantity_on_hand: "", reorder_threshold: "", unit_cost: "", vendor_id: "" })}><Plus size={16} /> Add item</Button>}
+            {tab === "orders" && <Button disabled={!vendors.length || !items?.length} onClick={() => setOrderForm({ vendor_id: vendors[0]?.id || "", item_id: items?.[0]?.id || "", quantity_ordered: 1, unit_cost: "", notes: "" })}><Plus size={16} /> New order</Button>}
+            {tab === "vendors" && <Button onClick={() => setVendorForm({ name: "", contact_person: "", phone: "", email: "" })}><Plus size={16} /> Add supplier</Button>}
           </>
         }
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <StatCard label="Stock value" value={formatINR(stats.value)} sub={`${items?.length ?? 0} items`} tone="clinical" />
-        <StatCard label="Low or out" value={String(stats.low)} sub={stats.low ? "Reorder soon" : "All stocked"} tone={stats.low ? "warning" : "success"} />
-        <StatCard label="Open orders" value={String(stats.openOrders)} sub="Awaiting delivery" tone="accent" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8">
+        <StatCard label="Stock value" value={formatINR(stats.value)} sub={`${items?.length ?? 0} items`} />
+        <StatCard label="Low or out of stock" value={String(stats.low)} sub={stats.low ? "Reorder soon" : "Everything is stocked"} tone={stats.low ? "warning" : undefined} />
+        <StatCard label="Open orders" value={String(stats.openOrders)} sub="Awaiting delivery" />
       </div>
+
+      <Tabs label="Inventory" value={tab} onChange={setTab} className="mb-5"
+        tabs={[["items", "Items", items?.length ?? null], ["orders", "Orders", stats.openOrders || null], ["vendors", "Suppliers", vendors.length || null]]} />
 
       {tab === "items" && (
         <>
@@ -182,9 +183,9 @@ function InventoryInner() {
             ) : (
               <table className="w-full text-sm">
                 <thead>
-                  <tr className="text-left text-xs text-muted border-b border-line">
-                    <th className="px-5 py-3 font-medium">Item</th>
-                    <th className="px-3 py-3 font-medium text-right">On hand</th>
+                  <tr className="text-left text-xs text-muted border-b border-line bg-paper/50">
+                    <th className="px-4 h-9 font-medium">Item</th>
+                    <th className="px-3 h-9 font-medium text-right">On hand</th>
                     <th className="px-3 py-3 font-medium text-right hidden md:table-cell">Reorder at</th>
                     <th className="px-3 py-3 font-medium text-right hidden md:table-cell">Value</th>
                     <th className="px-5 py-3 font-medium text-right">Record</th>
@@ -204,7 +205,7 @@ function InventoryInner() {
                           <span className="text-muted text-xs"> {i.unit}</span>
                           {lv !== "ok" && <p className={`text-[11px] ${lv === "out" ? "text-danger" : "text-warning"}`}>{lv === "out" ? "Out of stock" : "Running low"}</p>}
                         </td>
-                        <td className="px-3 py-3 text-right tabular-nums text-muted hidden md:table-cell">{i.reorder_threshold || "—"}</td>
+                        <td className="px-3 py-3 text-right tabular-nums text-muted hidden md:table-cell">{i.reorder_threshold || "–"}</td>
                         <td className="px-3 py-3 text-right tabular-nums hidden md:table-cell">{formatINR(i.quantity_on_hand * (i.unit_cost || 0))}</td>
                         <td className="px-5 py-3">
                           <div className="flex justify-end gap-1.5">
@@ -226,7 +227,7 @@ function InventoryInner() {
       {tab === "orders" && (
         <div className="border border-line rounded-xl bg-surface divide-y divide-line">
           {orders.length === 0 ? (
-            <EmptyState icon={Truck} title="No orders yet">Record what you order from suppliers, then mark it received when it arrives — stock updates itself.</EmptyState>
+            <EmptyState icon={Truck} title="No orders yet">Record what you order from suppliers, then mark it received when it arrives, and stock updates itself.</EmptyState>
           ) : orders.map((po) => (
             <div key={po.id} className="px-5 py-4">
               <div className="flex items-center justify-between gap-3 mb-2">
@@ -260,7 +261,7 @@ function InventoryInner() {
       {tab === "vendors" && (
         <div className="border border-line rounded-xl bg-surface divide-y divide-line">
           {vendors.length === 0 ? (
-            <EmptyState icon={Truck} title="No vendors yet">Add your dental suppliers so you can order from them.</EmptyState>
+            <EmptyState icon={Truck} title="No suppliers yet">Add your dental suppliers so you can order from them.</EmptyState>
           ) : vendors.map((v) => (
             <div key={v.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm">
               <div>
@@ -273,7 +274,7 @@ function InventoryInner() {
         </div>
       )}
 
-      <Modal open={!!moving} onClose={() => setMoving(null)} title={moving ? `${moving.kind === "consume" ? "Use" : "Add"} — ${moving.item.name}` : ""}>
+      <Modal open={!!moving} onClose={() => setMoving(null)} title={moving ? `${moving.kind === "consume" ? "Use" : "Add"} ${moving.item.name}` : ""}>
         {moving && (
           <form onSubmit={recordMove} className="space-y-4">
             <p className="text-sm text-muted">On hand now: <span className="tabular-nums text-ink">{moving.item.quantity_on_hand} {moving.item.unit}</span></p>
@@ -316,7 +317,7 @@ function InventoryInner() {
         )}
       </Modal>
 
-      <Modal open={!!vendorForm} onClose={() => setVendorForm(null)} title="Add vendor">
+      <Modal open={!!vendorForm} onClose={() => setVendorForm(null)} title="Add supplier">
         {vendorForm && (
           <form onSubmit={saveVendor} className="space-y-3">
             <div><Label htmlFor="vd-name">Name</Label><input id="vd-name" required autoFocus value={vendorForm.name} onChange={(e) => setVendorForm({ ...vendorForm, name: e.target.value })} className={input} /></div>

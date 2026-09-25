@@ -41,7 +41,7 @@ function LoginForm() {
   }
 
   return (
-    <AuthLayout title="Welcome back" subtitle="Sign in to the CR Dental Care console">
+    <AuthLayout title="Sign in" subtitle="Use the email your clinic admin set up for you.">
       {params.get("expired") && !error && (
         <p className="text-sm text-ink bg-clinical/10 border border-clinical/20 rounded-md px-3 py-2 mb-4">
           Your session ended. Please sign in again.
@@ -66,17 +66,17 @@ function LoginForm() {
         </div>
         <PasswordField label="Password" value={password} onChange={setPassword} />
         <div className="flex justify-end -mt-2">
-          <Link href="/forgot-password" className="text-xs text-clinical hover:underline">
+          <Link href="/forgot-password" className="text-[13px] text-clinical hover:underline">
             Forgot password?
           </Link>
         </div>
         {error && <p role="alert" className="text-sm text-danger">{error}</p>}
-        <Button type="submit" disabled={loading} className="w-full" size="lg">
+        <Button type="submit" disabled={loading} className="w-full h-9">
           {loading ? "Signing in…" : "Sign in"}
         </Button>
         {slow && (
           <p className="text-xs text-muted text-center">
-            Waking the server — this can take a few seconds the first time.
+            Connecting to the server. The first sign-in of the day can take a few seconds.
           </p>
         )}
       </form>

@@ -16,7 +16,7 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   title: "CR Dental Care",
-  description: "CR Dental Care (CRDC), Chennai — practice operating system for Dr. C. Vijai Krishnan",
+  description: "Practice software for CR Dental Care, Chennai",
 };
 
 // Applied before hydration to avoid a flash of the wrong theme.

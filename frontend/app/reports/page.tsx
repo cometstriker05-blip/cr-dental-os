@@ -143,8 +143,7 @@ export default function ReportsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Reports"
-        title="Practice performance"
+        title="Reports"
         description={`${formatDate(from)} – ${formatDate(to)}`}
         actions={
           <>

@@ -2,41 +2,38 @@
 
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import {
+  BellRing, Building2, CalendarCheck, CalendarDays, CalendarPlus, ChartColumn, CornerDownLeft, FlaskConical, Hourglass, House,
+  Package, PenLine, PhoneCall, ReceiptIndianRupee, Search, Settings, UserCog, UserPlus, UserRound, Users, type LucideIcon,
+} from "lucide-react";
 import { api } from "@/lib/api";
 import { AI_ENABLED } from "@/lib/config";
 
-// Scribble works without an AI key (on-device fallback), so it stays listed.
-const AI_HREFS = new Set(["/voice-calls"]);
+type Cmd = { id: string; label: string; hint?: string; group: string; icon: LucideIcon; action: () => void };
 
-type Cmd = {
-  id: string;
-  label: string;
-  hint?: string;
-  group: string;
-  action: () => void;
-};
+type Entry = { label: string; href: string; group: "Create" | "Go to"; icon: LucideIcon; roles?: string[]; ai?: boolean; keywords?: string };
 
-const NAV: { label: string; href: string; group: string; adminOnly?: boolean }[] = [
-  { label: "Dashboard", href: "/", group: "Navigate" },
-  { label: "Appointments", href: "/appointments", group: "Navigate" },
-  { label: "New appointment", href: "/appointments?new=1", group: "Create" },
-  { label: "Patients", href: "/patients", group: "Navigate" },
-  { label: "New patient", href: "/patients?new=1", group: "Create" },
-  { label: "Billing", href: "/billing", group: "Navigate" },
-  { label: "New invoice", href: "/billing?new=1", group: "Create" },
-  { label: "Unpaid invoices", href: "/billing?filter=outstanding", group: "Navigate" },
-  { label: "Lab work", href: "/lab", group: "Navigate" },
-  { label: "Waitlist", href: "/waitlist", group: "Navigate" },
-  { label: "Purchases", href: "/purchases", group: "Navigate" },
-  { label: "Stock", href: "/stocks", group: "Navigate" },
-  { label: "Recall due", href: "/recalls", group: "Navigate" },
-  { label: "Recall & Referrals", href: "/crm", group: "Navigate" },
-  { label: "AI voice calls", href: "/voice-calls", group: "Navigate" },
-  { label: "Staff", href: "/staff", group: "Navigate", adminOnly: true },
-  { label: "Attendance & leave", href: "/hr", group: "Navigate" },
-  { label: "Branches", href: "/branches", group: "Navigate", adminOnly: true },
-  { label: "My account & password", href: "/account", group: "Navigate" },
-  { label: "Settings", href: "/settings", group: "Navigate" },
+const ENTRIES: Entry[] = [
+  { label: "New appointment", href: "/appointments?new=1", group: "Create", icon: CalendarPlus, keywords: "book visit" },
+  { label: "New patient", href: "/patients?new=1", group: "Create", icon: UserPlus, keywords: "register" },
+  { label: "New invoice", href: "/billing?new=1", group: "Create", icon: ReceiptIndianRupee, roles: ["admin", "receptionist"], keywords: "bill payment" },
+  { label: "Today", href: "/", group: "Go to", icon: House, keywords: "home dashboard" },
+  { label: "Appointments", href: "/appointments", group: "Go to", icon: CalendarDays, keywords: "calendar schedule" },
+  { label: "Patients", href: "/patients", group: "Go to", icon: Users },
+  { label: "Billing", href: "/billing", group: "Go to", icon: ReceiptIndianRupee, keywords: "invoices payments" },
+  { label: "Unpaid invoices", href: "/billing?filter=outstanding", group: "Go to", icon: ReceiptIndianRupee, keywords: "dues outstanding balance" },
+  { label: "Lab work", href: "/lab", group: "Go to", icon: FlaskConical, keywords: "crown denture" },
+  { label: "Waitlist", href: "/waitlist", group: "Go to", icon: Hourglass },
+  { label: "Recalls", href: "/recalls", group: "Go to", icon: BellRing, keywords: "check-up reminders referrals campaigns" },
+  { label: "Inventory", href: "/stocks", group: "Go to", icon: Package, keywords: "stock suppliers orders" },
+  { label: "Reports", href: "/reports", group: "Go to", icon: ChartColumn, roles: ["admin", "doctor"], keywords: "revenue export" },
+  { label: "Handwritten diary", href: "/scribble", group: "Go to", icon: PenLine, keywords: "scribble" },
+  { label: "AI calls", href: "/voice-calls", group: "Go to", icon: PhoneCall, ai: true },
+  { label: "Staff", href: "/staff", group: "Go to", icon: UserCog, roles: ["admin"], keywords: "doctors users" },
+  { label: "Attendance & leave", href: "/hr", group: "Go to", icon: CalendarCheck },
+  { label: "Branches", href: "/branches", group: "Go to", icon: Building2, roles: ["admin"] },
+  { label: "Settings", href: "/settings", group: "Go to", icon: Settings, keywords: "clinic profile gstin" },
+  { label: "Account & password", href: "/account", group: "Go to", icon: UserRound },
 ];
 
 export function useCommandPalette() {
@@ -55,20 +52,14 @@ export function useCommandPalette() {
   return { open, setOpen };
 }
 
-export default function CommandPalette({
-  open,
-  onClose,
-  me,
-}: {
-  open: boolean;
-  onClose: () => void;
-  me?: any;
-}) {
+export default function CommandPalette({ open, onClose, me }: { open: boolean; onClose: () => void; me?: any }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [patients, setPatients] = useState<any[]>([]);
+  const [searching, setSearching] = useState(false);
   const [active, setActive] = useState(0);
   const inputRef = useRef<HTMLInputElement>(null);
+  const listRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     if (open) {
@@ -78,137 +69,105 @@ export default function CommandPalette({
     }
   }, [open]);
 
-  // Live patient search (debounced)
+  // Live patient search, debounced.
   useEffect(() => {
     if (!open || query.trim().length < 2) {
       setPatients([]);
+      setSearching(false);
       return;
     }
+    setSearching(true);
     const t = setTimeout(() => {
-      api
-        .listPatients(query.trim())
+      api.listPatients(query.trim())
         .then((res) => setPatients(res.slice(0, 6)))
-        .catch(() => setPatients([]));
+        .catch(() => setPatients([]))
+        .finally(() => setSearching(false));
     }, 180);
     return () => clearTimeout(t);
   }, [query, open]);
 
+  // Built in display order, so the highlighted row is always the one Enter opens.
   const commands = useMemo<Cmd[]>(() => {
     const q = query.trim().toLowerCase();
-    const nav: Cmd[] = NAV
-      .filter((n) => AI_ENABLED || !AI_HREFS.has(n.href))
-      .filter((n) => !n.adminOnly || me?.role === "admin")
-      .filter((n) => !q || n.label.toLowerCase().includes(q))
-      .map((n) => ({
-      id: "nav:" + n.href,
-      label: n.label,
-      group: n.group,
-      hint: n.href,
-      action: () => {
-        router.push(n.href);
-        onClose();
-      },
-    }));
+    const go = (href: string) => () => { router.push(href); onClose(); };
     const pat: Cmd[] = patients.map((p) => ({
-      id: "pat:" + p.id,
-      label: p.full_name,
-      hint: p.phone || "patient",
-      group: "Patients",
-      action: () => {
-        router.push(`/patients/${p.id}`);
-        onClose();
-      },
+      id: "pat:" + p.id, label: p.full_name, hint: p.phone, group: "Patients", icon: UserRound, action: go(`/patients/${p.id}`),
     }));
-    return [...pat, ...nav];
+    const visible = ENTRIES
+      .filter((e) => AI_ENABLED || !e.ai)
+      .filter((e) => !e.roles || (me && e.roles.includes(me.role)))
+      .filter((e) => !q || `${e.label} ${e.keywords || ""}`.toLowerCase().includes(q));
+    const byGroup = (g: Entry["group"]) => visible.filter((e) => e.group === g).map((e) => ({
+      id: "nav:" + e.href, label: e.label, group: g, icon: e.icon, action: go(e.href),
+    }));
+    return [...pat, ...byGroup("Create"), ...byGroup("Go to")];
   }, [query, patients, router, onClose, me]);
 
+  useEffect(() => { setActive(0); }, [query, patients.length]);
   useEffect(() => {
-    setActive(0);
-  }, [query, patients.length]);
+    listRef.current?.querySelector<HTMLElement>(`[data-index="${active}"]`)?.scrollIntoView({ block: "nearest" });
+  }, [active]);
 
   if (!open) return null;
 
-  const groups = commands.reduce<Record<string, Cmd[]>>((acc, c) => {
-    (acc[c.group] ||= []).push(c);
-    return acc;
-  }, {});
-  const flat = commands;
-
   function onKeyDown(e: React.KeyboardEvent) {
-    if (e.key === "ArrowDown") {
-      e.preventDefault();
-      setActive((a) => Math.min(a + 1, flat.length - 1));
-    } else if (e.key === "ArrowUp") {
-      e.preventDefault();
-      setActive((a) => Math.max(a - 1, 0));
-    } else if (e.key === "Enter") {
-      e.preventDefault();
-      flat[active]?.action();
-    }
+    if (e.key === "ArrowDown") { e.preventDefault(); setActive((a) => Math.min(a + 1, commands.length - 1)); }
+    else if (e.key === "ArrowUp") { e.preventDefault(); setActive((a) => Math.max(a - 1, 0)); }
+    else if (e.key === "Enter") { e.preventDefault(); commands[active]?.action(); }
   }
 
-  let runningIndex = -1;
-
   return (
-    <div
-      className="fixed inset-0 z-[90] flex items-start justify-center pt-[12vh] px-4 bg-ink/40 backdrop-blur-sm animate-fade"
-      onClick={onClose}
-      role="dialog"
-      aria-modal="true"
-      aria-label="Command palette"
-    >
-      <div
-        className="w-full max-w-xl rounded-2xl border border-line bg-surface shadow-panel overflow-hidden animate-pop"
-        onClick={(e) => e.stopPropagation()}
-      >
-        <div className="flex items-center gap-3 px-4 border-b border-line">
-          <span className="text-muted" aria-hidden="true">⌘</span>
+    <div className="fixed inset-0 z-[90] flex items-start justify-center pt-[12vh] px-4 bg-black/25 dark:bg-black/60 animate-fade"
+      onClick={onClose} role="dialog" aria-modal="true" aria-label="Search">
+      <div className="w-full max-w-[560px] rounded-xl border border-line bg-surface shadow-panel overflow-hidden animate-pop" onClick={(e) => e.stopPropagation()}>
+        <div className="flex items-center gap-2.5 px-4 border-b border-line">
+          <Search size={16} className="text-faint shrink-0" aria-hidden />
           <input
             ref={inputRef}
             value={query}
             onChange={(e) => setQuery(e.target.value)}
             onKeyDown={onKeyDown}
-            placeholder="Search patients or jump to a page…"
-            aria-label="Search patients or jump to a page"
+            placeholder="Search patients by name or phone, or type a page"
+            aria-label="Search"
             role="combobox"
             aria-expanded="true"
             aria-controls="command-list"
-            className="flex-1 bg-transparent py-3.5 text-sm text-ink placeholder:text-muted focus:outline-none"
+            className="flex-1 bg-transparent h-12 text-[15px] text-ink placeholder:text-faint !border-0 !shadow-none focus:outline-none"
           />
-          <kbd className="text-[10px] text-muted border border-line rounded px-1.5 py-0.5">ESC</kbd>
+          {searching && <span className="text-xs text-faint">Searching…</span>}
         </div>
 
-        <div className="max-h-[52vh] overflow-y-auto py-2" id="command-list" role="listbox" aria-label="Results">
-          {flat.length === 0 && (
-            <p className="px-4 py-6 text-center text-sm text-muted">No matches.</p>
+        <div ref={listRef} className="max-h-[min(52vh,420px)] overflow-y-auto p-1.5" id="command-list" role="listbox" aria-label="Results">
+          {commands.length === 0 && !searching && (
+            <p className="px-3 py-8 text-center text-sm text-muted">
+              {query.trim().length >= 2 ? `No patient or page matches “${query.trim()}”.` : "Nothing to show."}
+            </p>
           )}
-          {Object.entries(groups).map(([group, items]) => (
-            <div key={group} className="mb-1">
-              <p className="px-4 pt-2 pb-1 text-xsr text-muted">
-                {group}
-              </p>
-              {items.map((c) => {
-                runningIndex++;
-                const isActive = runningIndex === active;
-                const idx = runningIndex;
-                return (
-                  <button
-                    key={c.id}
-                    role="option"
-                    aria-selected={isActive}
-                    onMouseEnter={() => setActive(idx)}
-                    onClick={c.action}
-                    className={`w-full flex items-center justify-between px-4 py-2.5 text-left text-sm ${
-                      isActive ? "bg-clinical/10 text-clinical" : "text-ink hover:bg-paper"
-                    }`}
-                  >
-                    <span>{c.label}</span>
-                    {c.hint && <span className="text-xs text-muted">{c.hint}</span>}
-                  </button>
-                );
-              })}
+          {commands.map((c, i) => (
+            <div key={c.id}>
+              {(i === 0 || commands[i - 1].group !== c.group) && (
+                <p className="px-2.5 pt-2.5 pb-1 text-xs font-medium text-faint">{c.group}</p>
+              )}
+              <button
+                data-index={i}
+                role="option"
+                aria-selected={i === active}
+                onMouseMove={() => setActive(i)}
+                onClick={c.action}
+                className={`w-full flex items-center gap-3 px-2.5 h-9 rounded-md text-left text-sm ${i === active ? "bg-ink/[0.06] text-ink" : "text-ink/85"}`}
+              >
+                <c.icon size={16} strokeWidth={1.75} className="text-muted shrink-0" />
+                <span className="flex-1 truncate">{c.label}</span>
+                {c.hint && <span className="text-[13px] text-faint tabular-nums">{c.hint}</span>}
+                {i === active && <CornerDownLeft size={14} className="text-faint" aria-hidden />}
+              </button>
             </div>
           ))}
+        </div>
+        <div className="flex items-center gap-4 px-4 h-9 border-t border-line text-xs text-faint">
+          <span><kbd className="font-sans">↑↓</kbd> to move</span>
+          <span><kbd className="font-sans">Enter</kbd> to open</span>
+          <span><kbd className="font-sans">Esc</kbd> to close</span>
         </div>
       </div>
     </div>

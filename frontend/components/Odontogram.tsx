@@ -46,7 +46,7 @@ function Tooth({ number, condition, upper, onClick, selected }: {
       onClick={() => onClick(number)}
       className={`group flex flex-col items-center gap-1 rounded-md px-0.5 pt-1 pb-0.5 transition-colors ${selected ? "bg-clinical/10" : "hover:bg-ink/[0.04]"}`}
       aria-label={`Tooth ${number}, ${label}`}
-      title={`Tooth ${number} — ${label}`}
+      title={`Tooth ${number}: ${label}`}
     >
       {!upper && <span className="tabular-nums text-2xs text-muted">{number}</span>}
       <svg width={Math.round(w * SCALE)} height={Math.round(40 * SCALE)} viewBox={`0 0 ${w} 40`} className={upper ? "rotate-180" : ""} aria-hidden>

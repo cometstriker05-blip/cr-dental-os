@@ -3,7 +3,9 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useParams, useRouter } from "next/navigation";
+import { ChevronRight, FileText, HeartPulse, MessageCircle, MoreHorizontal, Phone, Pill, Plus, TriangleAlert } from "lucide-react";
 import { api } from "@/lib/api";
+import Avatar from "@/components/Avatar";
 import Odontogram from "@/components/Odontogram";
 import SlideOver from "@/components/SlideOver";
 import StatusBadge from "@/components/StatusBadge";
@@ -18,7 +20,7 @@ import { INTEGRATIONS_ENABLED } from "@/lib/config";
 import { ageFrom, dayLabel, formatDate, formatDateTime, formatINR, formatTime, phoneForLinks, titleCase } from "@/lib/format";
 
 const CONDITIONS = ["healthy", "caries", "filled", "crown", "implant", "bridge", "root_canal", "extracted", "missing"];
-const TABS = ["Overview", "Clinical", "Treatment Plans", "Visits", "Billing", "Documents"] as const;
+const TABS = ["Overview", "Clinical", "Treatment plans", "Visits", "Billing", "Documents"] as const;
 type Tab = (typeof TABS)[number];
 const DOC_CATEGORIES = ["xray", "opg", "photo", "consent", "report", "other"] as const;
 const PLAN_ITEM_STATUSES = ["proposed", "accepted", "done", "cancelled"] as const;
@@ -26,23 +28,36 @@ const PLAN_STATUSES = ["draft", "proposed", "accepted", "in_progress", "complete
 
 // Common dental prescriptions. `avoidIf` flags a clash with a recorded allergy.
 const RX_TEMPLATES: { label: string; line: string; avoidIf?: RegExp }[] = [
-  { label: "Amoxicillin 500", line: "Cap. Amoxicillin 500 mg — 1 cap three times a day × 5 days", avoidIf: /penicillin|amoxi/i },
-  { label: "Augmentin 625", line: "Tab. Amoxicillin + Clavulanic acid 625 mg — 1 tab twice a day × 5 days", avoidIf: /penicillin|amoxi/i },
-  { label: "Azithromycin 500", line: "Tab. Azithromycin 500 mg — 1 tab once a day × 3 days" },
-  { label: "Metronidazole 400", line: "Tab. Metronidazole 400 mg — 1 tab three times a day × 5 days" },
-  { label: "Ibuprofen 400", line: "Tab. Ibuprofen 400 mg — 1 tab twice a day after food × 3 days", avoidIf: /nsaid|ibuprofen|aspirin/i },
-  { label: "Aceclofenac + PCM", line: "Tab. Aceclofenac 100 mg + Paracetamol 325 mg — 1 tab twice a day after food × 3 days", avoidIf: /nsaid|aceclofenac/i },
-  { label: "Paracetamol 650", line: "Tab. Paracetamol 650 mg — 1 tab when needed for pain (max 4 a day)" },
-  { label: "Pantoprazole 40", line: "Tab. Pantoprazole 40 mg — 1 tab before breakfast × 5 days" },
-  { label: "Chlorhexidine rinse", line: "Chlorhexidine 0.2% mouthwash — 10 ml rinse twice a day × 7 days" },
+  // Dosing in the morning-afternoon-night notation used on Indian prescriptions.
+  { label: "Amoxicillin 500", line: "Cap. Amoxicillin 500 mg · 1-1-1 × 5 days", avoidIf: /penicillin|amoxi/i },
+  { label: "Augmentin 625", line: "Tab. Amoxicillin + Clavulanic acid 625 mg · 1-0-1 × 5 days", avoidIf: /penicillin|amoxi/i },
+  { label: "Azithromycin 500", line: "Tab. Azithromycin 500 mg · 1-0-0 × 3 days" },
+  { label: "Metronidazole 400", line: "Tab. Metronidazole 400 mg · 1-1-1 × 5 days" },
+  { label: "Ibuprofen 400", line: "Tab. Ibuprofen 400 mg · 1-0-1 after food × 3 days", avoidIf: /nsaid|ibuprofen|aspirin/i },
+  { label: "Aceclofenac + PCM", line: "Tab. Aceclofenac 100 mg + Paracetamol 325 mg · 1-0-1 after food × 3 days", avoidIf: /nsaid|aceclofenac/i },
+  { label: "Paracetamol 650", line: "Tab. Paracetamol 650 mg · SOS for pain, max 4 a day" },
+  { label: "Pantoprazole 40", line: "Tab. Pantoprazole 40 mg · 1-0-0 before breakfast × 5 days" },
+  { label: "Chlorhexidine rinse", line: "Chlorhexidine 0.2% mouthwash · 10 ml rinse 1-0-1 × 7 days" },
 ];
 
 function Stat({ label, value, tone }: { label: string; value: React.ReactNode; tone?: string }) {
   return (
-    <div className="min-w-[7rem]">
-      <p className="text-xsr text-muted">{label}</p>
-      <p className={`text-sm font-medium ${tone || "text-ink"}`}>{value}</p>
+    <div className="px-4 py-3 min-w-0">
+      <p className="text-xs text-muted">{label}</p>
+      <p className={`text-sm font-medium mt-0.5 truncate tabular-nums ${tone || "text-ink"}`}>{value}</p>
     </div>
+  );
+}
+
+function Section({ title, action, children, className = "" }: { title: React.ReactNode; action?: React.ReactNode; children: React.ReactNode; className?: string }) {
+  return (
+    <section className={`border border-line rounded-xl bg-surface ${className}`}>
+      <div className="flex items-center justify-between gap-3 px-4 h-12 border-b border-line">
+        <h3 className="text-sm font-semibold text-ink">{title}</h3>
+        {action}
+      </div>
+      <div className="p-4">{children}</div>
+    </section>
   );
 }
 
@@ -63,6 +78,7 @@ export default function PatientDetailPage() {
   const [editing, setEditing] = useState(false);
   const [booking, setBooking] = useState(false);
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [moreOpen, setMoreOpen] = useState(false);
 
   const [panelOpen, setPanelOpen] = useState(false);
   const [selectedTooth, setSelectedTooth] = useState<number | null>(null);
@@ -254,7 +270,13 @@ export default function PatientDetailPage() {
   }
 
   if (error) return <p className="text-sm text-danger">{error}</p>;
-  if (!patient) return <p className="text-sm text-muted">Loading…</p>;
+  if (!patient) return (
+    <div className="animate-fade">
+      <div className="skeleton h-4 w-40 rounded mb-6" />
+      <div className="flex items-center gap-4 mb-6"><div className="skeleton w-11 h-11 rounded-full" /><div className="skeleton h-6 w-64 rounded" /></div>
+      <div className="skeleton h-16 rounded-xl" />
+    </div>
+  );
 
   const age = ageFrom(patient.date_of_birth);
   const waNumber = phoneForLinks(patient.phone);
@@ -264,73 +286,86 @@ export default function PatientDetailPage() {
 
   return (
     <div>
+      <nav aria-label="Breadcrumb" className="flex items-center gap-1 text-[13px] text-muted mb-4">
+        <Link href="/patients" className="hover:text-ink">Patients</Link>
+        <ChevronRight size={14} className="text-faint" />
+        <span className="text-ink truncate">{patient.full_name}</span>
+      </nav>
+
       {/* Header */}
-      <div className="border border-line rounded-xl bg-surface shadow-card p-5 mb-5">
-        <div className="flex flex-col md:flex-row md:items-start gap-4">
-          <div className="w-14 h-14 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-serif text-2xl shrink-0">
-            {patient.full_name.charAt(0).toUpperCase()}
-          </div>
-          <div className="flex-1 min-w-0">
-            <h2 className="text-2xl md:font-display text-[1.75rem] md:text-[2rem] leading-tight font-semibold text-ink">{patient.full_name}</h2>
-            <p className="text-sm text-muted">
-              {[age != null ? `${age} yrs` : null, patient.gender, patient.phone, patient.address].filter(Boolean).join(" · ")}
+      <div className="flex flex-col md:flex-row md:items-center gap-4 mb-5">
+        <div className="flex items-center gap-3.5 flex-1 min-w-0">
+          <Avatar name={patient.full_name} size={44} />
+          <div className="min-w-0">
+            <h1 className="text-[1.375rem] leading-7 font-semibold tracking-[-0.018em] text-ink truncate">{patient.full_name}</h1>
+            <p className="text-sm text-muted truncate">
+              {[age != null ? `${age} yrs` : null, patient.gender, patient.phone, patient.address].filter(Boolean).join(" \u00b7 ")}
             </p>
-            {patient.chief_complaint && <p className="text-sm text-clinical mt-1">Came for: {patient.chief_complaint}</p>}
-          </div>
-          <div className="flex flex-wrap gap-2 md:justify-end">
-            <Button size="sm" onClick={() => setBooking(true)}>Book visit</Button>
-            {canBill && (
-              <Button asChild size="sm" variant="outline"><Link href={`/billing?new=1&patient=${patient.id}`}>New invoice</Link></Button>
-            )}
-            <Button asChild size="sm" variant="outline"><a href={`tel:+${waNumber}`}>Call</a></Button>
-            <Button asChild size="sm" variant="outline"><a href={`https://wa.me/${waNumber}`} target="_blank" rel="noreferrer">WhatsApp</a></Button>
-            <Button size="sm" variant="ghost" onClick={() => setEditing(true)}>Edit</Button>
           </div>
         </div>
-
-        {(patient.allergies || patient.medical_history || patient.current_medications) && (
-          <div className="mt-4 grid gap-2 sm:grid-cols-3">
-            {patient.allergies && (
-              <div className="rounded-lg border border-danger/30 bg-danger/10 px-3 py-2">
-                <p className="text-xsr font-semibold text-danger">⚠ Allergies</p>
-                <p className="text-sm text-ink">{patient.allergies}</p>
-              </div>
-            )}
-            {patient.medical_history && (
-              <div className="rounded-lg border border-warning/30 bg-warning/10 px-3 py-2">
-                <p className="text-xsr font-semibold text-warning">Medical</p>
-                <p className="text-sm text-ink">{patient.medical_history}</p>
-              </div>
-            )}
-            {patient.current_medications && (
-              <div className="rounded-lg border border-line bg-paper px-3 py-2">
-                <p className="text-xsr font-semibold text-muted">Medications</p>
-                <p className="text-sm text-ink">{patient.current_medications}</p>
-              </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button asChild variant="outline" size="icon" title="Call"><a href={`tel:+${waNumber}`} aria-label="Call"><Phone size={16} /></a></Button>
+          <Button asChild variant="outline" size="icon" title="WhatsApp"><a href={`https://wa.me/${waNumber}`} target="_blank" rel="noreferrer" aria-label="WhatsApp"><MessageCircle size={16} /></a></Button>
+          <div className="relative">
+            <Button variant="outline" size="icon" title="More" aria-label="More actions" aria-expanded={moreOpen} onClick={() => setMoreOpen((o) => !o)}><MoreHorizontal size={16} /></Button>
+            {moreOpen && (
+              <>
+                <div className="fixed inset-0 z-40" onClick={() => setMoreOpen(false)} />
+                <div role="menu" className="absolute right-0 mt-1.5 w-48 z-50 rounded-lg border border-line bg-surface shadow-panel p-1 animate-pop">
+                  <button role="menuitem" onClick={() => { setMoreOpen(false); setEditing(true); }} className="w-full text-left px-2.5 h-8 rounded-md text-sm text-ink hover:bg-ink/[0.05]">Edit details</button>
+                  {me?.role === "admin" && (
+                    <button role="menuitem" onClick={() => { setMoreOpen(false); setConfirmDelete(true); }} className="w-full text-left px-2.5 h-8 rounded-md text-sm text-danger hover:bg-danger/[0.06]">Delete record</button>
+                  )}
+                </div>
+              </>
             )}
           </div>
-        )}
-
-        <div className="mt-4 pt-4 border-t border-line flex flex-wrap gap-x-8 gap-y-3">
-          <Stat
-            label="Next visit"
-            value={facts.next ? `${dayLabel(facts.next.start_time)}, ${formatTime(facts.next.start_time)}` : "Not booked"}
-            tone={facts.next ? "text-clinical" : "text-muted"}
-          />
-          <Stat label="Last visit" value={facts.lastVisit ? formatDate(facts.lastVisit.start_time) : "—"} />
-          <Stat label="Visits" value={facts.visits} />
-          <Stat label="Balance due" value={facts.due > 0 ? formatINR(facts.due) : "Nil"} tone={facts.due > 0 ? "text-warning" : "text-success"} />
-          <Stat label="Patient since" value={formatDate(patient.created_at)} />
+          {canBill && (
+            <Button asChild variant="outline"><Link href={`/billing?new=1&patient=${patient.id}`}>New invoice</Link></Button>
+          )}
+          <Button onClick={() => setBooking(true)}><Plus size={16} /> Book visit</Button>
         </div>
       </div>
 
+      {(patient.allergies || patient.medical_history || patient.current_medications) && (
+        <div className="flex flex-wrap gap-2 mb-4">
+          {patient.allergies && (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-danger/[0.08] text-danger px-2.5 py-1 text-[13px]">
+              <TriangleAlert size={14} /> <span className="font-medium">Allergic to</span> {patient.allergies}
+            </span>
+          )}
+          {patient.medical_history && (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-warning/[0.1] text-warning px-2.5 py-1 text-[13px]">
+              <HeartPulse size={14} /> <span className="text-ink/80">{patient.medical_history}</span>
+            </span>
+          )}
+          {patient.current_medications && (
+            <span className="inline-flex items-center gap-1.5 rounded-md bg-ink/[0.05] text-muted px-2.5 py-1 text-[13px]">
+              <Pill size={14} /> <span className="text-ink/80">{patient.current_medications}</span>
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-2 sm:grid-cols-5 border border-line rounded-xl bg-surface divide-x divide-line mb-6 [&>*:nth-child(n+3)]:border-t sm:[&>*:nth-child(n+3)]:border-t-0 overflow-hidden">
+        <Stat
+          label="Next visit"
+          value={facts.next ? `${dayLabel(facts.next.start_time)}, ${formatTime(facts.next.start_time)}` : "Not booked"}
+          tone={facts.next ? "text-clinical" : "text-faint"}
+        />
+        <Stat label="Last visit" value={facts.lastVisit ? formatDate(facts.lastVisit.start_time) : "None yet"} tone={facts.lastVisit ? undefined : "text-faint"} />
+        <Stat label="Visits" value={facts.visits} />
+        <Stat label="Balance" value={facts.due > 0 ? formatINR(facts.due) : "Nil"} tone={facts.due > 0 ? "text-warning" : "text-faint"} />
+        <Stat label="Patient since" value={formatDate(patient.created_at)} />
+      </div>
+
       {/* Tabs */}
-      <div className="flex gap-6 border-b border-line mb-6 overflow-x-auto" role="tablist">
+      <div className="flex gap-5 border-b border-line mb-6 overflow-x-auto" role="tablist">
         {visibleTabs.map((t) => (
           <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={`text-sm pb-3 border-b-2 transition-colors whitespace-nowrap ${tab === t ? "border-clinical text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}>
+            className={`text-sm pb-2.5 -mb-px border-b-2 transition-colors whitespace-nowrap ${tab === t ? "border-ink text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}>
             {t}
-            {t === "Treatment Plans" && plans.length > 0 && <span className="ml-1 text-muted">({plans.length})</span>}
+            {t === "Treatment plans" && plans.length > 0 && <span className="ml-1.5 text-faint tabular-nums">{plans.length}</span>}
             {t === "Billing" && facts.due > 0 && <span className="ml-1.5 inline-block w-1.5 h-1.5 rounded-full bg-warning align-middle" />}
           </button>
         ))}
@@ -338,62 +373,48 @@ export default function PatientDetailPage() {
 
       {tab === "Overview" && (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
-          <div className="border border-line rounded-xl bg-surface shadow-card p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-medium text-ink">Details</h3>
-              <button onClick={() => setEditing(true)} className="text-xs text-clinical hover:underline">Edit</button>
-            </div>
-            <dl className="text-sm grid grid-cols-[8rem_1fr] gap-y-2">
+          <Section title="Details" action={<button onClick={() => setEditing(true)} className="text-[13px] font-medium text-clinical hover:underline">Edit</button>}>
+            <dl className="text-sm grid grid-cols-[8rem_1fr] gap-y-2.5">
               <dt className="text-muted">Phone</dt><dd>{patient.phone}</dd>
-              <dt className="text-muted">Email</dt><dd>{patient.email || "—"}</dd>
-              <dt className="text-muted">Date of birth</dt><dd>{patient.date_of_birth ? `${formatDate(patient.date_of_birth)}${age != null ? ` (${age} yrs)` : ""}` : "—"}</dd>
-              <dt className="text-muted">Gender</dt><dd>{patient.gender || "—"}</dd>
-              <dt className="text-muted">Address</dt><dd>{patient.address || "—"}</dd>
-              <dt className="text-muted">Insurance</dt><dd>{patient.insurance_provider ? `${patient.insurance_provider}${patient.insurance_policy_number ? ` · ${patient.insurance_policy_number}` : ""}` : "None"}</dd>
+              <dt className="text-muted">Email</dt><dd className={patient.email ? "" : "text-faint"}>{patient.email || "Not given"}</dd>
+              <dt className="text-muted">Date of birth</dt><dd className={patient.date_of_birth ? "" : "text-faint"}>{patient.date_of_birth ? `${formatDate(patient.date_of_birth)}${age != null ? ` (${age} yrs)` : ""}` : "Not given"}</dd>
+              <dt className="text-muted">Gender</dt><dd className={patient.gender ? "" : "text-faint"}>{patient.gender || "Not given"}</dd>
+              <dt className="text-muted">Address</dt><dd className={patient.address ? "" : "text-faint"}>{patient.address || "Not given"}</dd>
+              <dt className="text-muted">Insurance</dt><dd>{patient.insurance_provider ? `${patient.insurance_provider}${patient.insurance_policy_number ? ` \u00b7 ${patient.insurance_policy_number}` : ""}` : "None"}</dd>
             </dl>
-          </div>
-          <div className="border border-line rounded-xl bg-surface shadow-card p-5">
-            <div className="flex items-center justify-between mb-3">
-              <h3 className="text-sm font-medium text-ink">Medical history</h3>
-              <button onClick={() => setEditing(true)} className="text-xs text-clinical hover:underline">Update</button>
-            </div>
-            <dl className="text-sm grid grid-cols-[8rem_1fr] gap-y-2">
+          </Section>
+          <Section title="Medical history" action={<button onClick={() => setEditing(true)} className="text-[13px] font-medium text-clinical hover:underline">Update</button>}>
+            <dl className="text-sm grid grid-cols-[8rem_1fr] gap-y-2.5">
               <dt className="text-muted">Allergies</dt><dd className={patient.allergies ? "text-danger font-medium" : "text-muted"}>{patient.allergies || "None recorded"}</dd>
               <dt className="text-muted">Conditions</dt><dd className={patient.medical_history ? "" : "text-muted"}>{patient.medical_history || "None recorded"}</dd>
               <dt className="text-muted">Medications</dt><dd className={patient.current_medications ? "" : "text-muted"}>{patient.current_medications || "None recorded"}</dd>
               <dt className="text-muted">Dental history</dt><dd className={patient.dental_history ? "" : "text-muted"}>{patient.dental_history || "None recorded"}</dd>
             </dl>
             {!patient.allergies && !patient.medical_history && (
-              <p className="mt-4 text-xs text-warning bg-warning/10 rounded-md px-3 py-2">
-                No medical history on file yet — please confirm allergies and conditions before treatment.
+              <p className="mt-4 text-[13px] text-warning bg-warning/[0.08] rounded-md px-3 py-2">
+                No medical history on file yet. Confirm allergies and conditions before treatment.
               </p>
             )}
-          </div>
-          <div className="md:col-span-2 border border-line rounded-xl bg-surface shadow-card p-5">
-            <h3 className="text-sm font-medium text-ink mb-3">Latest clinical note</h3>
+          </Section>
+          <Section className="md:col-span-2" title="Latest clinical note">
             {notes[0] ? (
               <div>
                 <p className="text-xs text-muted mb-1">{formatDateTime(notes[0].created_at)}{notes[0].doctor_name ? ` · ${notes[0].doctor_name}` : ""}</p>
                 <p className="text-sm text-ink whitespace-pre-wrap">{notes[0].note}</p>
               </div>
             ) : (
-              <p className="text-sm text-muted">No notes yet. <button onClick={() => setTab("Clinical")} className="text-clinical hover:underline">Open clinical record →</button></p>
+              <p className="text-sm text-muted">No notes yet. <button onClick={() => setTab("Clinical")} className="text-clinical font-medium hover:underline">Open the clinical record</button></p>
             )}
-          </div>
-          {me?.role === "admin" && (
-            <div className="md:col-span-2 text-right">
-              <button onClick={() => setConfirmDelete(true)} className="text-xs text-muted hover:text-danger">Delete this record…</button>
-            </div>
-          )}
+          </Section>
         </div>
       )}
 
       {tab === "Clinical" && (
         <div className="space-y-6">
-          <div className="border border-line rounded-xl bg-surface p-5">
+          <div className="border border-line rounded-xl bg-surface p-4 sm:p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-              <h3 className="text-base font-semibold text-ink">Tooth chart</h3>
-              <p className="text-xs text-muted">FDI numbering · click a tooth to record a finding</p>
+              <h3 className="text-sm font-semibold text-ink">Tooth chart</h3>
+              <p className="text-xs text-muted">FDI numbering. Click a tooth to record a finding.</p>
             </div>
             <Odontogram chartEntries={chart} onToothClick={openToothPanel} selectedTooth={panelOpen ? selectedTooth : null} />
             {chart.length > 0 && (
@@ -404,7 +425,7 @@ export default function PatientDetailPage() {
                     <button key={c.id} onClick={() => openToothPanel(c.tooth_number)}
                       className="flex items-center gap-3 text-sm py-1.5 text-left hover:text-clinical border-b border-line/60">
                       <span className="tabular-nums text-xs w-7 shrink-0 text-ink">{c.tooth_number}</span>
-                      <span className="flex-1 truncate">{titleCase(c.condition)}{c.notes ? <span className="text-muted"> — {c.notes}</span> : null}</span>
+                      <span className="flex-1 truncate">{titleCase(c.condition)}{c.notes ? <span className="text-muted">, {c.notes}</span> : null}</span>
                       <span className="text-xs text-muted shrink-0">{formatDate(c.recorded_at)}</span>
                     </button>
                   ))}
@@ -413,10 +434,10 @@ export default function PatientDetailPage() {
             )}
           </div>
 
-          <div className="border border-line rounded-xl bg-surface shadow-card p-5">
+          <div className="border border-line rounded-xl bg-surface p-4 sm:p-5">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-medium text-ink">Consultation notes &amp; prescriptions</h3>
-              <Button size="sm" onClick={() => setShowNoteForm(true)}>+ New note / Rx</Button>
+              <h3 className="text-sm font-semibold text-ink">Notes &amp; prescriptions</h3>
+              <Button size="sm" onClick={() => setShowNoteForm(true)}><Plus size={15} /> New note</Button>
             </div>
             {notes.length === 0 && <p className="text-sm text-muted">No consultation notes yet.</p>}
             <div className="space-y-3">
@@ -424,14 +445,14 @@ export default function PatientDetailPage() {
                 <div key={n.id} className="border border-line rounded-lg p-4">
                   <div className="flex items-center justify-between mb-2 gap-3">
                     <span className="text-xs text-muted">{formatDateTime(n.created_at)}{n.doctor_name ? ` · ${n.doctor_name}` : ""}</span>
-                    <button onClick={() => printPrescription(n, patient, n.doctor_name)} className="text-xs text-clinical hover:underline shrink-0">
+                    <button onClick={() => printPrescription(n, patient, n.doctor_name)} className="text-[13px] font-medium text-clinical hover:underline shrink-0">
                       Print {n.prescription ? "Rx" : "note"}
                     </button>
                   </div>
                   <p className="text-sm text-ink whitespace-pre-wrap">{n.note}</p>
                   {n.prescription && (
                     <div className="mt-3 pt-3 border-t border-line">
-                      <p className="text-xsr text-muted mb-1">℞ Prescription</p>
+                      <p className="text-xs text-muted mb-1">℞ Prescription</p>
                       <p className="text-sm text-ink whitespace-pre-wrap">{n.prescription}</p>
                     </div>
                   )}
@@ -442,11 +463,11 @@ export default function PatientDetailPage() {
         </div>
       )}
 
-      {tab === "Treatment Plans" && (
+      {tab === "Treatment plans" && (
         <div className="space-y-5">
           <div className="flex items-center justify-between gap-3">
-            <p className="text-sm text-muted">Multi-visit plans with estimates. Mark items accepted, then bill them in one step.</p>
-            <Button size="sm" onClick={() => setShowPlanForm(true)}>+ New plan</Button>
+            <p className="text-sm text-muted">Estimates for multi-visit treatment. Accept the plan, then bill it in one step.</p>
+            <Button size="sm" onClick={() => setShowPlanForm(true)}><Plus size={15} /> New plan</Button>
           </div>
           {plans.length === 0 && <p className="px-5 py-8 text-sm text-muted text-center border border-line rounded-xl bg-surface">No treatment plans yet.</p>}
           {plans.map((pl) => {
@@ -455,10 +476,10 @@ export default function PatientDetailPage() {
             const acceptedTotal = items.filter((i) => i.status === "accepted" || i.status === "done").reduce((s, i) => s + (i.cost || 0), 0);
             const ni = newItem[pl.id] || { description: "", tooth_number: "", cost: "" };
             return (
-              <div key={pl.id} className="border border-line rounded-xl bg-surface shadow-card p-5">
+              <div key={pl.id} className="border border-line rounded-xl bg-surface p-4 sm:p-5">
                 <div className="flex items-start justify-between mb-3 gap-3">
                   <div>
-                    <h3 className="text-base font-medium text-ink">{pl.title}</h3>
+                    <h3 className="text-sm font-semibold text-ink">{pl.title}</h3>
                     <p className="text-xs text-muted mt-0.5">{formatDate(pl.created_at)}{pl.notes ? ` · ${pl.notes}` : ""}</p>
                   </div>
                   <select aria-label="Plan status" value={pl.status} onChange={(e) => setPlanStatus(pl.id, e.target.value)}
@@ -502,9 +523,9 @@ export default function PatientDetailPage() {
                     <span className="text-muted"> · Accepted </span><span className="text-clinical font-medium">{formatINR(acceptedTotal)}</span>
                   </div>
                   {pl.invoice_id ? (
-                    <Link href={`/billing?invoice=${pl.invoice_id}`} className="text-xs text-success hover:underline">✓ Invoiced — view invoice</Link>
+                    <Link href={`/billing?invoice=${pl.invoice_id}`} className="text-[13px] font-medium text-success hover:underline">Invoiced. View invoice</Link>
                   ) : canBill ? (
-                    <Button size="sm" variant="secondary" onClick={() => convertPlan(pl.id)} disabled={acceptedTotal <= 0}>
+                    <Button size="sm" onClick={() => convertPlan(pl.id)} disabled={acceptedTotal <= 0} title={acceptedTotal <= 0 ? "Accept the plan or some items first" : undefined}>
                       Bill accepted items
                     </Button>
                   ) : null}
@@ -516,7 +537,7 @@ export default function PatientDetailPage() {
       )}
 
       {tab === "Visits" && (
-        <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
+        <div className="border border-line rounded-xl bg-surface divide-y divide-line">
           {appointments.length === 0 && <p className="px-5 py-8 text-sm text-muted text-center">No appointments yet.</p>}
           {appointments.map((a) => (
             <Link key={a.id} href={`/appointments?open=${a.id}`} className="px-5 py-3 flex items-center gap-4 text-sm hover:bg-paper">
@@ -537,7 +558,7 @@ export default function PatientDetailPage() {
             <span><span className="text-muted">Billed </span><span className="text-ink font-medium">{formatINR(facts.billed)}</span></span>
             <span><span className="text-muted">Due </span><span className={facts.due > 0 ? "text-warning font-medium" : "text-success"}>{facts.due > 0 ? formatINR(facts.due) : "Nil"}</span></span>
           </div>
-          <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
+          <div className="border border-line rounded-xl bg-surface divide-y divide-line">
             {invoices.length === 0 && <p className="px-5 py-8 text-sm text-muted text-center">No invoices yet.</p>}
             {invoices.map((i) => {
               const bal = Math.max(0, (i.total || 0) - (i.amount_paid || 0));
@@ -550,7 +571,7 @@ export default function PatientDetailPage() {
                   </Link>
                   <span className="tabular-nums text-ink">{formatINR(i.total)}</span>
                   <span className={`tabular-nums w-24 text-right ${bal > 0 ? "text-warning" : "text-muted"}`}>{bal > 0 ? `${formatINR(bal)} due` : "Paid"}</span>
-                  <button onClick={() => printInvoice(i, patient)} className="text-xs text-clinical hover:underline">Print</button>
+                  <button onClick={() => printInvoice(i, patient)} className="text-[13px] font-medium text-clinical hover:underline">Print</button>
                 </div>
               );
             })}
@@ -560,12 +581,12 @@ export default function PatientDetailPage() {
 
       {INTEGRATIONS_ENABLED && tab === "Documents" && (
         <div className="space-y-5">
-          <div className="border border-line rounded-xl bg-surface shadow-card p-5 flex flex-wrap items-center gap-3">
+          <div className="border border-line rounded-xl bg-surface p-4 flex flex-wrap items-center gap-3">
             <select aria-label="Document type" value={uploadCategory} onChange={(e) => setUploadCategory(e.target.value)}
               className="border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink">
               {DOC_CATEGORIES.map((c) => <option key={c} value={c}>{c === "opg" ? "OPG" : c === "xray" ? "X-ray" : titleCase(c)}</option>)}
             </select>
-            <label className={`text-sm bg-primary text-onPrimary px-4 py-2 rounded-lg cursor-pointer hover:bg-primaryDark ${uploading ? "opacity-50 pointer-events-none" : ""}`}>
+            <label className={`inline-flex items-center h-8 text-sm font-medium bg-primary text-onPrimary px-3 rounded-md cursor-pointer hover:bg-primaryDark ${uploading ? "opacity-50 pointer-events-none" : ""}`}>
               {uploading ? "Uploading…" : "Upload file / X-ray"}
               <input type="file" className="hidden" onChange={(e) => { const f = e.target.files?.[0]; if (f) uploadDoc(f); e.target.value = ""; }} />
             </label>
@@ -578,19 +599,19 @@ export default function PatientDetailPage() {
               {documents.map((d) => {
                 const isImage = (d.mime_type || "").startsWith("image/");
                 return (
-                  <div key={d.id} className="border border-line rounded-xl bg-surface shadow-card overflow-hidden group">
+                  <div key={d.id} className="border border-line rounded-xl bg-surface overflow-hidden group">
                     <a href={d.url || "#"} target="_blank" rel="noopener noreferrer" className="block aspect-square bg-paper flex items-center justify-center overflow-hidden">
                       {isImage && d.url ? (
                         // eslint-disable-next-line @next/next/no-img-element
                         <img src={d.url} alt={d.filename} className="w-full h-full object-cover group-hover:scale-105 transition-transform" />
                       ) : (
-                        <span className="text-4xl">📄</span>
+                        <FileText size={32} strokeWidth={1.25} className="text-faint" />
                       )}
                     </a>
                     <div className="p-2.5">
                       <p className="text-xs text-ink font-medium truncate" title={d.filename}>{d.filename}</p>
                       <div className="flex items-center justify-between mt-1">
-                        <span className="text-xsr text-clinical bg-clinical/10 px-1.5 py-0.5 rounded">{d.category}</span>
+                        <span className="text-xs text-clinical bg-clinical/10 px-1.5 py-0.5 rounded">{d.category}</span>
                         <button onClick={() => deleteDoc(d.id)} className="text-[10px] text-danger hover:underline">Delete</button>
                       </div>
                     </div>
@@ -615,7 +636,7 @@ export default function PatientDetailPage() {
             <div className="grid grid-cols-3 gap-1.5">
               {CONDITIONS.map((c) => (
                 <button key={c} type="button" onClick={() => setToothForm({ ...toothForm, condition: c })}
-                  className={`px-2 py-2 rounded-md border text-xs ${toothForm.condition === c ? "border-clinical bg-clinical/10 text-clinical font-medium" : "border-line text-muted hover:text-ink"}`}>
+                  className={`px-2 h-9 rounded-md border text-[13px] ${toothForm.condition === c ? "border-clinical/50 bg-clinical/[0.08] text-clinical font-medium" : "border-line text-muted hover:text-ink hover:border-lineStrong"}`}>
                   {titleCase(c)}
                 </button>
               ))}
@@ -631,7 +652,7 @@ export default function PatientDetailPage() {
               <p className="text-xs text-muted mb-2">History</p>
               <ul className="space-y-1.5">
                 {chartByTooth.filter((c) => c.tooth_number === selectedTooth).map((c) => (
-                  <li key={c.id} className="text-xs"><span className="text-muted">{formatDate(c.recorded_at)}</span> · <span className="text-ink">{titleCase(c.condition)}</span>{c.notes ? <span className="text-muted"> — {c.notes}</span> : null}</li>
+                  <li key={c.id} className="text-xs"><span className="text-muted">{formatDate(c.recorded_at)}</span> · <span className="text-ink">{titleCase(c.condition)}</span>{c.notes ? <span className="text-muted">, {c.notes}</span> : null}</li>
                 ))}
               </ul>
             </div>
@@ -640,10 +661,10 @@ export default function PatientDetailPage() {
       </SlideOver>
 
       {/* Note / Rx */}
-      <Modal open={showNoteForm} onClose={() => setShowNoteForm(false)} title="New consultation note / prescription" wide>
+      <Modal open={showNoteForm} onClose={() => setShowNoteForm(false)} title="New note" wide>
         <form onSubmit={saveNote} className="space-y-4">
           {patient.allergies && (
-            <p className="text-sm text-danger bg-danger/10 border border-danger/20 rounded-md px-3 py-2 font-medium">⚠ Allergies: {patient.allergies}</p>
+            <p className="flex items-center gap-2 text-sm text-danger bg-danger/[0.08] rounded-md px-3 py-2"><TriangleAlert size={15} /> <span><span className="font-medium">Allergic to</span> {patient.allergies}</span></p>
           )}
           <div>
             <Label htmlFor="note-text">Findings, diagnosis &amp; treatment done <span className="text-danger">*</span></Label>
@@ -657,8 +678,8 @@ export default function PatientDetailPage() {
                 const clash = t.avoidIf && patient.allergies && t.avoidIf.test(patient.allergies);
                 return (
                   <button key={t.label} type="button" onClick={() => addRx(t.line)} title={clash ? "Conflicts with a recorded allergy" : t.line}
-                    className={`text-xs px-2.5 py-1 rounded-full border ${clash ? "border-danger/40 text-danger line-through" : "border-line text-muted hover:text-ink"}`}>
-                    + {t.label}
+                    className={`text-xs px-2 h-7 rounded-md border ${clash ? "border-danger/30 text-danger line-through" : "border-line text-muted hover:text-ink hover:border-lineStrong"}`}>
+                    {t.label}
                   </button>
                 );
               })}
@@ -667,7 +688,7 @@ export default function PatientDetailPage() {
               className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink tabular-nums" />
             {rxClashes.length > 0 && (
               <p role="alert" className="text-sm text-danger mt-2">
-                ⚠ This prescription includes {rxClashes.map((c) => c.label).join(", ")}, which may conflict with the patient's recorded allergy ({patient.allergies}).
+                Check before saving: {rxClashes.map((c) => c.label).join(", ")} may conflict with the recorded allergy ({patient.allergies}).
               </p>
             )}
           </div>
@@ -685,7 +706,7 @@ export default function PatientDetailPage() {
           </div>
           <input placeholder="Notes (optional)" aria-label="Notes" value={planForm.notes} onChange={(e) => setPlanForm({ ...planForm, notes: e.target.value })}
             className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink" />
-          <p className="text-xs font-medium text-mutedr pt-1">Procedures &amp; estimates</p>
+          <p className="text-xs font-medium text-muted pt-1">Procedures &amp; estimates</p>
           {planForm.items.map((it, idx) => (
             <div key={idx} className="grid grid-cols-2 sm:grid-cols-6 gap-2">
               <input placeholder="Procedure" aria-label="Procedure" value={it.description}
@@ -700,7 +721,7 @@ export default function PatientDetailPage() {
             </div>
           ))}
           <button type="button" onClick={() => setPlanForm({ ...planForm, items: [...planForm.items, { description: "", tooth_number: "", cost: "" }] })}
-            className="text-sm text-clinical hover:underline">+ Add procedure</button>
+            className="text-[13px] font-medium text-clinical hover:underline">Add another procedure</button>
           <Button type="submit" className="w-full" disabled={!planForm.title.trim() || savingPlan}>{savingPlan ? "Saving…" : "Create plan"}</Button>
         </form>
       </Modal>

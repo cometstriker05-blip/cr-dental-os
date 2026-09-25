@@ -147,7 +147,7 @@ export default function PatientForm({
           {CHIEF_COMPLAINTS.map((c) => (
             <button key={c} type="button" aria-pressed={form.chief_complaint === c}
               onClick={() => set("chief_complaint", form.chief_complaint === c ? "" : c)}
-              className={`text-xs px-2.5 py-1 rounded-full border ${form.chief_complaint === c ? "bg-clinical text-white border-clinical" : "border-line text-muted hover:text-ink"}`}>
+              className={`h-7 px-2.5 rounded-md border text-[13px] ${form.chief_complaint === c ? "border-clinical/50 bg-clinical/[0.08] text-clinical font-medium" : "border-line bg-surface text-muted hover:border-lineStrong hover:text-ink"}`}>
               {c}
             </button>
           ))}
@@ -157,7 +157,7 @@ export default function PatientForm({
       </div>
 
       {/* Safety-critical history: asked at registration, not buried. */}
-      <div className="border border-danger/20 bg-danger/[0.03] rounded-lg p-4 space-y-3">
+      <div className="border border-line bg-paper/60 rounded-lg p-4 space-y-3">
         <p className="text-sm font-medium text-ink">Medical alerts</p>
         <div>
           <Label>Allergies</Label>
@@ -165,7 +165,7 @@ export default function PatientForm({
             {COMMON_ALLERGIES.map((a) => (
               <button key={a} type="button" aria-pressed={listHas(form.allergies, a)}
                 onClick={() => set("allergies", toggleInList(form.allergies, a))}
-                className={`text-xs px-2.5 py-1 rounded-full border ${listHas(form.allergies, a) ? "bg-danger text-white border-danger" : "border-line text-muted hover:text-ink"}`}>
+                className={`h-7 px-2.5 rounded-md border text-[13px] ${listHas(form.allergies, a) ? "border-danger/40 bg-danger/[0.08] text-danger font-medium" : "border-line bg-surface text-muted hover:border-lineStrong hover:text-ink"}`}>
                 {a}
               </button>
             ))}
@@ -178,7 +178,7 @@ export default function PatientForm({
             {MEDICAL_FLAGS.map((m) => (
               <button key={m} type="button" aria-pressed={listHas(form.medical_history, m)}
                 onClick={() => set("medical_history", toggleInList(form.medical_history, m))}
-                className={`text-xs px-2.5 py-1 rounded-full border ${listHas(form.medical_history, m) ? "bg-warning text-white border-warning" : "border-line text-muted hover:text-ink"}`}>
+                className={`h-7 px-2.5 rounded-md border text-[13px] ${listHas(form.medical_history, m) ? "border-warning/40 bg-warning/[0.1] text-warning font-medium" : "border-line bg-surface text-muted hover:border-lineStrong hover:text-ink"}`}>
                 {m}
               </button>
             ))}

@@ -73,7 +73,6 @@ export default function AccountPage() {
   return (
     <div className="max-w-2xl">
       <PageHeader
-        eyebrow="Account"
         title="My account"
         description={me ? <>Signed in as <span className="text-ink">{me.email}</span> · <span className="capitalize">{me.role}</span></> : "Loading…"}
       />

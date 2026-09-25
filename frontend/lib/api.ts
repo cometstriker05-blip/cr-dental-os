@@ -345,6 +345,7 @@ export const api = {
   activateCampaign: (id: string) => request<any>(`/crm/campaigns/${id}/activate`, { method: "POST" }),
   listReferrals: () => request<any[]>("/crm/referrals"),
   createReferral: (data: any) => request<any>("/crm/referrals", { method: "POST", body: JSON.stringify(data) }),
+  convertReferral: (id: string) => request<any>(`/crm/referrals/${id}/convert`, { method: "POST" }),
 
   // HR
   listAttendance: (params?: Record<string, string>) => {

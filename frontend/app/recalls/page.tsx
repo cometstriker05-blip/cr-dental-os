@@ -3,10 +3,11 @@
 import { Suspense, useEffect, useState } from "react";
 import Link from "next/link";
 import { useSearchParams } from "next/navigation";
-import { BellRing, MessageCircle, Phone } from "lucide-react";
+import { BellRing, MessageCircle, Phone, Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import PageHeader from "@/components/PageHeader";
 import Segmented from "@/components/Segmented";
+import Tabs from "@/components/Tabs";
 import EmptyState from "@/components/EmptyState";
 import CrmPanel from "@/components/CrmPanel";
 import { RowsSkeleton } from "@/components/Skeleton";
@@ -117,16 +118,19 @@ function RecallsInner() {
   const params = useSearchParams();
   const initial = params.get("tab");
   const [tab, setTab] = useState<Tab>(initial === "campaigns" || initial === "referrals" ? initial : "due");
+  const [createKey, setCreateKey] = useState(0);
 
   return (
     <div>
       <PageHeader
-        eyebrow="Practice growth"
         title="Recalls"
-        description="Bring patients back for their check-ups and keep track of referrals."
-        actions={<Segmented label="Section" value={tab} onChange={setTab} options={[["due", "Due now"], ["campaigns", "Campaigns"], ["referrals", "Referrals"]]} />}
+        actions={tab !== "due" && (
+          <Button onClick={() => setCreateKey((k) => k + 1)}><Plus size={16} /> {tab === "campaigns" ? "New campaign" : "New referral"}</Button>
+        )}
       />
-      {tab === "due" ? <DueList /> : <CrmPanel tab={tab} />}
+      <Tabs label="Recalls" value={tab} onChange={setTab} className="mb-5"
+        tabs={[["due", "Due for a check-up"], ["campaigns", "Campaigns"], ["referrals", "Referrals"]]} />
+      {tab === "due" ? <DueList /> : <CrmPanel tab={tab} createKey={createKey} />}
     </div>
   );
 }

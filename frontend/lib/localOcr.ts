@@ -194,15 +194,15 @@ export async function recognizeLocally(canvas: HTMLCanvasElement): Promise<Local
   // wrong is worse than an empty field — it invites someone to save it.
   const phone = plausible ? candidate : null;
   if (!candidate) {
-    notes.push("Couldn't read the phone number — please type it.");
+    notes.push("Couldn't read the phone number. Please type it.");
   } else if (!plausible) {
-    notes.push(`Couldn't read the phone reliably (saw "${candidate}") — please type it.`);
+    notes.push(`Couldn't read the phone reliably (saw "${candidate}"). Please type it.`);
   }
 
   // ---- name
   const cleanedName = read.name.replace(/[^A-Za-z .]/g, " ").replace(/\s+/g, " ").trim();
   const full_name = cleanedName.length >= 2 ? titleCase(cleanedName) : null;
-  if (!full_name) notes.push("Couldn't read the name — please type it.");
+  if (!full_name) notes.push("Couldn't read the name. Please type it.");
 
   // ---- age & sex
   const age = parseAge(read.age);
@@ -212,7 +212,7 @@ export async function recognizeLocally(canvas: HTMLCanvasElement): Promise<Local
   const cleanedReason = read.reason.replace(/[^A-Za-z /\-.]/g, " ").replace(/\s+/g, " ").trim();
   const chief_complaint = cleanedReason.length >= 2 ? cleanedReason : null;
 
-  notes.push("Read on this device without AI — always check the details before saving.");
+  notes.push("Read on this device without AI. Check the details before saving.");
 
   return {
     full_name,

@@ -1,8 +1,10 @@
 "use client";
+import { Badge } from "@/components/ui/badge";
+import { Label } from "@/components/ui/label";
 
-import { Building2, Plus } from "lucide-react";
+import { Building2, Plus, Search } from "lucide-react";
+import { formatDate, formatINR } from "@/lib/format";
 import PageHeader from "@/components/PageHeader";
-import StatCard from "@/components/StatCard";
 import EmptyState from "@/components/EmptyState";
 import { Button } from "@/components/ui/button";
 
@@ -40,34 +42,7 @@ type Overview = {
   total_staff: number;
 };
 
-const money = (n: number) => `₹${(n || 0).toLocaleString()}`;
-const initials = (name: string) =>
-  name.split(" ").map((w) => w[0]).slice(0, 2).join("").toUpperCase();
-
-function KpiTile({ label, value, tone = "primary" }: { label: string; value: string; tone?: string }) {
-  const bar: Record<string, string> = {
-    primary: "bg-primary", clinical: "bg-clinical", accent: "bg-accent", warning: "bg-warning",
-  };
-  return (
-    <div className="relative overflow-hidden border border-line rounded-xl bg-surface shadow-card px-4 py-3">
-      <span className={`absolute left-0 top-0 bottom-0 w-1 ${bar[tone]}`} />
-      <p className="text-xs text-muted font-medium">{label}</p>
-      <p className="text-2xl font-serif font-semibold text-ink">{value}</p>
-    </div>
-  );
-}
-
-function StatPill({ icon, label, value }: { icon: string; label: string; value: string }) {
-  return (
-    <div className="flex items-center gap-2 rounded-lg border border-line bg-paper px-2.5 py-1.5">
-      <span aria-hidden="true">{icon}</span>
-      <div className="leading-tight">
-        <p className="text-sm font-semibold text-ink">{value}</p>
-        <p className="text-[10px] text-muted">{label}</p>
-      </div>
-    </div>
-  );
-}
+const money = (n: number) => formatINR(n || 0);
 
 export default function BranchesPage() {
   const [branches, setBranches] = useState<Branch[]>([]);
@@ -169,126 +144,75 @@ export default function BranchesPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Admin"
         title="Branches"
-        description="Your clinic locations, chairs and how each one is doing."
-        actions={<Button onClick={openCreate}><Plus size={16} /> Branch</Button>}
+        actions={<Button onClick={openCreate}><Plus size={16} /> Add branch</Button>}
       />
 
-      {/* Overview KPIs */}
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
-        {loading || !overview ? (
-          Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)
-        ) : (
-          <>
-            <StatCard label="Active branches" value={`${overview.active_branches}/${overview.total_branches}`} tone="clinical" />
-            <StatCard label="Patients assigned" value={String(overview.assigned_patients)} tone="success" />
-            <StatCard label="Chairs" value={String(overview.total_chairs)} tone="accent" />
-            <StatCard label="Not yet assigned" value={String(overview.unassigned_patients)} sub="Patients without a branch" tone="warning" />
-          </>
-        )}
-      </div>
+      {overview && overview.total_branches > 0 && (
+        <p className="text-[13px] text-muted mb-4">
+          <span className="text-ink font-medium tabular-nums">{overview.active_branches}</span> active of {overview.total_branches}
+          {" · "}<span className="text-ink font-medium tabular-nums">{overview.total_chairs}</span> chairs
+          {overview.unassigned_patients > 0 && <>{" · "}<span className="text-warning font-medium tabular-nums">{overview.unassigned_patients}</span> patients not assigned to a branch</>}
+        </p>
+      )}
 
-      {/* Toolbar */}
-      <div className="flex items-center gap-3 mb-5 flex-wrap">
-        <div className="relative flex-1 min-w-[200px]">
-          <span className="absolute left-3 top-1/2 -translate-y-1/2 text-muted" aria-hidden="true">
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
-          </span>
-          <label htmlFor="branch-search" className="sr-only">Search branches</label>
-          <input
-            id="branch-search"
-            placeholder="Search by name or address…"
-            value={search}
-            onChange={(e) => setSearch(e.target.value)}
-            className="w-full border border-line rounded-lg pl-9 pr-4 py-2.5 text-sm bg-surface shadow-card focus:outline-none focus:ring-2 focus:ring-clinical/30"
-          />
+      {branches.length > 3 && (
+        <div className="flex items-center gap-3 mb-4 flex-wrap">
+          <div className="relative flex-1 min-w-[200px]">
+            <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint pointer-events-none" />
+            <label htmlFor="branch-search" className="sr-only">Search branches</label>
+            <input id="branch-search" placeholder="Search by name or address" value={search} onChange={(e) => setSearch(e.target.value)}
+              className="w-full border rounded-md pl-8 pr-3 h-8 text-[13px] bg-surface text-ink" />
+          </div>
+          <label className="flex items-center gap-2 text-[13px] text-muted cursor-pointer select-none">
+            <input type="checkbox" checked={showInactive} onChange={(e) => setShowInactive(e.target.checked)} />
+            Show inactive
+          </label>
         </div>
-        <label className="flex items-center gap-2 text-sm text-muted cursor-pointer select-none border border-line rounded-lg px-3 py-2.5 bg-surface">
-          <input
-            type="checkbox"
-            checked={showInactive}
-            onChange={(e) => setShowInactive(e.target.checked)}
-            className="accent-clinical"
-          />
-          Show inactive
-        </label>
-      </div>
+      )}
 
-      {error && <p className="text-sm text-danger mb-4 bg-danger/10 border border-danger/20 px-3 py-2 rounded-lg" role="alert">{error}</p>}
+      {error && <p className="text-sm text-danger mb-4" role="alert">{error}</p>}
 
-      {/* Branch cards */}
       {loading ? (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
-          {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-52 rounded-xl" />)}
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+          {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-44 rounded-xl" />)}
         </div>
       ) : filtered.length === 0 ? (
         <div className="border border-line rounded-xl bg-surface">
           <EmptyState icon={Building2} title={search ? "No branches match your search" : "No branches yet"}
-            action={!search && <Button size="sm" onClick={openCreate}><Plus size={15} /> Add Alapakkam, Nolambur…</Button>}>
-            Add each clinic location to track its chairs, patients and revenue separately.
+            action={!search && <Button size="sm" onClick={openCreate}><Plus size={15} /> Add a branch</Button>}>
+            Add each clinic location, such as Alapakkam and Nolambur, to see its chairs, patients and collections separately.
           </EmptyState>
         </div>
       ) : (
-        <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+        <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
           {filtered.map((b) => (
-            <div
-              key={b.id}
-              className={`group border rounded-xl bg-surface shadow-card p-5 transition-all hover:shadow-panel ${
-                b.is_active ? "border-line" : "border-line opacity-70"
-              }`}
-            >
-              <div className="flex items-start gap-3 mb-4">
-                <div className={`w-11 h-11 rounded-xl flex items-center justify-center font-serif font-semibold text-sm shrink-0 ${
-                  b.is_active ? "bg-clinical/10 text-clinical" : "bg-muted/10 text-muted"
-                }`}>
-                  {initials(b.name)}
+            <div key={b.id} className={`border border-line rounded-xl bg-surface ${b.is_active ? "" : "opacity-70"}`}>
+              <div className="px-4 pt-4 pb-3 flex items-start justify-between gap-3">
+                <div className="min-w-0">
+                  <p className="text-sm font-semibold text-ink flex items-center gap-2">
+                    <span className="truncate">{b.name}</span>
+                    {b.is_headquarters && <Badge className="bg-ink/[0.06] text-ink/70">Main clinic</Badge>}
+                    {!b.is_active && <Badge className="bg-ink/[0.05] text-muted">Inactive</Badge>}
+                  </p>
+                  <p className="text-[13px] text-muted truncate mt-0.5">{[b.address || "No address yet", b.phone].filter(Boolean).join(" · ")}</p>
                 </div>
-                <div className="flex-1 min-w-0">
-                  <div className="flex items-center gap-2">
-                    <p className="font-medium text-ink truncate">{b.name}</p>
-                    {b.is_headquarters && (
-                      <span className="text-[10px] font-bold text-clinical bg-clinical/10 border border-clinical/30 px-1.5 py-0.5 rounded-full shrink-0">HQ</span>
-                    )}
-                    <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full shrink-0 ${
-                      b.is_active ? "bg-success/10 text-success" : "bg-muted/15 text-muted"
-                    }`}>
-                      {b.is_active ? "Active" : "Inactive"}
-                    </span>
+                <Button variant="ghost" size="sm" onClick={() => setDetail(b)}>Manage</Button>
+              </div>
+              <dl className="grid grid-cols-5 border-t border-line divide-x divide-line text-center">
+                {[
+                  ["Patients", String(b.stats?.patients ?? 0)],
+                  ["Doctors", String(b.stats?.doctors ?? 0)],
+                  ["Chairs", String(b.stats?.chairs ?? 0)],
+                  ["Collected", money(b.stats?.revenue_collected ?? 0)],
+                  ["Due", money(b.stats?.outstanding ?? 0)],
+                ].map(([label, value]) => (
+                  <div key={label} className="py-2.5 px-1 min-w-0">
+                    <dt className="text-xs text-muted">{label}</dt>
+                    <dd className={`text-sm font-medium tabular-nums truncate ${label === "Due" && value !== "₹0" ? "text-warning" : "text-ink"}`}>{value}</dd>
                   </div>
-                  <p className="text-xs text-muted truncate mt-0.5">{b.address || "No address on file"}</p>
-                  {b.phone && <p className="text-xs text-muted">{b.phone}</p>}
-                </div>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2 mb-4">
-                <StatPill icon="👤" label="Patients" value={String(b.stats?.patients ?? 0)} />
-                <StatPill icon="🩺" label="Doctors" value={String(b.stats?.doctors ?? 0)} />
-                <StatPill icon="🪑" label="Chairs" value={String(b.stats?.chairs ?? 0)} />
-              </div>
-              <div className="flex items-center justify-between text-xs mb-4 px-1">
-                <span className="text-muted">Collected <span className="text-clinical font-semibold">{money(b.stats?.revenue_collected ?? 0)}</span></span>
-                <span className="text-muted">Outstanding <span className="text-warning font-semibold">{money(b.stats?.outstanding ?? 0)}</span></span>
-              </div>
-
-              <div className="flex gap-2">
-                <button onClick={() => setDetail(b)} className="flex-1 text-sm border border-line rounded-lg py-2 text-ink hover:bg-paper transition-colors">
-                  Manage
-                </button>
-                <button onClick={() => openEdit(b)} className="text-sm border border-line rounded-lg px-3 py-2 text-ink hover:bg-paper transition-colors" aria-label={`Edit ${b.name}`}>
-                  Edit
-                </button>
-                <button
-                  onClick={() => toggle(b)}
-                  className={`text-sm rounded-lg px-3 py-2 transition-colors border ${
-                    b.is_active
-                      ? "border-danger/30 text-danger hover:bg-danger/5"
-                      : "border-success/30 text-success hover:bg-success/5"
-                  }`}
-                >
-                  {b.is_active ? "Deactivate" : "Activate"}
-                </button>
-              </div>
+                ))}
+              </dl>
             </div>
           ))}
         </div>
@@ -298,27 +222,26 @@ export default function BranchesPage() {
       <Modal open={showForm} onClose={() => setShowForm(false)} title={editing ? "Edit branch" : "New branch"}>
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
-            <label htmlFor="bf-name" className="block text-xs font-medium text-ink mb-1">Branch name <span className="text-danger">*</span></label>
+            <Label htmlFor="bf-name">Branch name</Label>
             <input id="bf-name" required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g. Andheri West Clinic"
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-clinical/30" />
+              placeholder="e.g. Nolambur"
+              className="w-full border rounded-md px-3 h-9 text-sm bg-surface text-ink" />
           </div>
           <div>
-            <label htmlFor="bf-address" className="block text-xs font-medium text-ink mb-1">Address</label>
+            <Label htmlFor="bf-address">Address</Label>
             <input id="bf-address" value={form.address} onChange={(e) => setForm({ ...form, address: e.target.value })}
               placeholder="Street, area, city"
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-clinical/30" />
+              className="w-full border rounded-md px-3 h-9 text-sm bg-surface text-ink" />
           </div>
           <div>
-            <label htmlFor="bf-phone" className="block text-xs font-medium text-ink mb-1">Phone</label>
+            <Label htmlFor="bf-phone">Phone</Label>
             <input id="bf-phone" type="tel" value={form.phone} onChange={(e) => setForm({ ...form, phone: e.target.value })}
               placeholder="Front-desk number"
-              className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface focus:outline-none focus:ring-2 focus:ring-clinical/30" />
+              className="w-full border rounded-md px-3 h-9 text-sm bg-surface text-ink" />
           </div>
-          <button type="submit" disabled={!form.name.trim() || saving}
-            className="w-full bg-primary text-onPrimary text-sm font-semibold py-2.5 rounded-md hover:bg-primaryDark transition-colors disabled:opacity-50 disabled:cursor-not-allowed">
-            {saving ? "Saving…" : editing ? "Save changes" : "Create branch"}
-          </button>
+          <Button type="submit" className="w-full" disabled={!form.name.trim() || saving}>
+            {saving ? "Saving…" : editing ? "Save changes" : "Add branch"}
+          </Button>
         </form>
       </Modal>
 
@@ -326,73 +249,43 @@ export default function BranchesPage() {
       <SlideOver
         open={!!detail}
         onClose={() => setDetail(null)}
-        title="Branch details"
+        title={detail?.name || "Branch"}
         footer={
           detail && (
             <>
               {!detail.is_headquarters && detail.is_active && (
-                <button onClick={() => setHQ(detail)} className="flex-1 border border-clinical/30 text-clinical rounded-md py-2 text-sm hover:bg-clinical/5">
-                  Set as HQ
-                </button>
+                <Button variant="outline" className="flex-1" onClick={() => setHQ(detail)}>Make main clinic</Button>
               )}
-              <button onClick={() => { openEdit(detail); }} className="flex-1 border border-line rounded-md py-2 text-sm text-ink hover:bg-paper">Edit</button>
-              <button onClick={() => toggle(detail)}
-                className={`flex-1 rounded-md py-2 text-sm border ${detail.is_active ? "border-danger/30 text-danger hover:bg-danger/5" : "border-success/30 text-success hover:bg-success/5"}`}>
+              <Button variant="outline" className="flex-1" onClick={() => openEdit(detail)}>Edit</Button>
+              <Button variant={detail.is_active ? "destructive" : "outline"} className="flex-1" onClick={() => toggle(detail)}>
                 {detail.is_active ? "Deactivate" : "Activate"}
-              </button>
+              </Button>
             </>
           )
         }
       >
         {detail && (
-          <div className="space-y-5">
-            <div className="flex items-center gap-3">
-              <div className="w-12 h-12 rounded-xl bg-clinical/10 flex items-center justify-center text-clinical font-serif font-semibold">
-                {initials(detail.name)}
-              </div>
-              <div>
-                <p className="font-medium text-ink">{detail.name}</p>
-                <div className="flex items-center gap-1.5 mt-0.5">
-                  <span className={`text-[10px] font-medium px-1.5 py-0.5 rounded-full ${detail.is_active ? "bg-success/10 text-success" : "bg-muted/15 text-muted"}`}>
-                    {detail.is_active ? "Active" : "Inactive"}
-                  </span>
-                  {detail.is_headquarters && (
-                    <span className="text-[10px] font-bold text-clinical bg-clinical/10 border border-clinical/30 px-1.5 py-0.5 rounded-full">HQ</span>
-                  )}
-                </div>
-              </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-3 text-sm">
-              <div><p className="text-xs text-muted">Address</p><p className="text-ink">{detail.address || "—"}</p></div>
-              <div><p className="text-xs text-muted">Phone</p><p className="text-ink">{detail.phone || "—"}</p></div>
-              {detail.created_at && (
-                <div><p className="text-xs text-muted">Created</p><p className="text-ink">{new Date(detail.created_at).toLocaleDateString()}</p></div>
-              )}
-            </div>
-
+          <div className="space-y-6 text-sm">
+            <dl className="grid grid-cols-[7rem_1fr] gap-y-2.5">
+              <dt className="text-muted">Status</dt><dd className="text-ink">{detail.is_active ? "Active" : "Inactive"}{detail.is_headquarters ? " · Main clinic" : ""}</dd>
+              <dt className="text-muted">Address</dt><dd className={detail.address ? "text-ink" : "text-faint"}>{detail.address || "Not set"}</dd>
+              <dt className="text-muted">Phone</dt><dd className={detail.phone ? "text-ink" : "text-faint"}>{detail.phone || "Not set"}</dd>
+              {detail.created_at && <><dt className="text-muted">Added</dt><dd className="text-ink">{formatDate(detail.created_at)}</dd></>}
+            </dl>
             <div>
-              <p className="text-xs text-muted mb-2">Capacity & team</p>
-              <div className="grid grid-cols-2 gap-2">
-                <StatPill icon="👤" label="Patients" value={String(detail.stats?.patients ?? 0)} />
-                <StatPill icon="🧑‍⚕️" label="Staff" value={String(detail.stats?.staff ?? 0)} />
-                <StatPill icon="🩺" label="Doctors" value={String(detail.stats?.doctors ?? 0)} />
-                <StatPill icon="🪑" label="Chairs" value={String(detail.stats?.chairs ?? 0)} />
-              </div>
+              <p className="text-xs font-medium text-muted mb-2">Team and capacity</p>
+              <dl className="grid grid-cols-4 border border-line rounded-lg divide-x divide-line text-center">
+                {[["Patients", detail.stats?.patients], ["Staff", detail.stats?.staff], ["Doctors", detail.stats?.doctors], ["Chairs", detail.stats?.chairs]].map(([l, v]) => (
+                  <div key={l as string} className="py-2.5"><dt className="text-xs text-muted">{l}</dt><dd className="font-medium tabular-nums text-ink">{String(v ?? 0)}</dd></div>
+                ))}
+              </dl>
             </div>
-
             <div>
-              <p className="text-xs text-muted mb-2">Finance</p>
-              <div className="rounded-lg border border-line divide-y divide-line">
-                <div className="flex items-center justify-between px-3 py-2 text-sm">
-                  <span className="text-muted">Revenue collected</span>
-                  <span className="text-clinical font-semibold">{money(detail.stats?.revenue_collected ?? 0)}</span>
-                </div>
-                <div className="flex items-center justify-between px-3 py-2 text-sm">
-                  <span className="text-muted">Outstanding</span>
-                  <span className="text-warning font-semibold">{money(detail.stats?.outstanding ?? 0)}</span>
-                </div>
-              </div>
+              <p className="text-xs font-medium text-muted mb-2">Money</p>
+              <dl className="border border-line rounded-lg divide-y divide-line">
+                <div className="flex justify-between px-3 py-2.5"><dt className="text-muted">Collected</dt><dd className="font-medium tabular-nums text-ink">{money(detail.stats?.revenue_collected ?? 0)}</dd></div>
+                <div className="flex justify-between px-3 py-2.5"><dt className="text-muted">Outstanding</dt><dd className="font-medium tabular-nums text-warning">{money(detail.stats?.outstanding ?? 0)}</dd></div>
+              </dl>
             </div>
           </div>
         )}

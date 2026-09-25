@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
+import Tabs from "@/components/Tabs";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
@@ -63,28 +64,21 @@ export default function WaitlistPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Clinic"
         title="Waitlist"
-        description="Patients who want an earlier slot — offer them any cancellation."
+        description="Patients who asked for an earlier slot. Offer them any cancellation."
         actions={<><Button onClick={() => { setPatient(null); setForm({ doctor_id: "", preferred_date: "", reason: "" }); setShowForm(true); }}><Plus size={16} /> Add to waitlist</Button></>}
       />
 
-      <div className="flex gap-6 border-b border-line mb-4" role="tablist">
-        {WAITLIST_TABS.map((t) => (
-          <button key={t} role="tab" aria-selected={tab === t} onClick={() => setTab(t)}
-            className={`text-sm pb-3 border-b-2 transition-colors ${tab === t ? "border-clinical text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}>
-            {titleCase(t)}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Waitlist" value={tab} onChange={setTab} className="mb-5"
+        tabs={WAITLIST_TABS.map((t) => [t, titleCase(t)] as const)} />
 
-      <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
-        {entries.length === 0 && <p className="px-5 py-10 text-sm text-muted text-center">No {tab} entries.</p>}
+      <div className="border border-line rounded-xl bg-surface divide-y divide-line">
+        {entries.length === 0 && <p className="px-5 py-12 text-sm text-muted text-center">{tab === "waiting" ? "No one is waiting. Add patients who want an earlier slot, and offer them the next cancellation." : `No ${tab} entries.`}</p>}
         {entries.map((w) => (
-          <div key={w.id} className="px-5 py-3.5 flex flex-wrap items-center gap-4 text-sm">
+          <div key={w.id} className="px-4 py-3 flex flex-wrap items-center gap-4 text-sm">
             <div className="flex-1 min-w-[12rem]">
-              <Link href={`/patients/${w.patient_id}`} className="text-ink font-medium hover:text-clinical">{w.patient_name || "Patient"}</Link>
-              <p className="text-muted text-xs">
+              <Link href={`/patients/${w.patient_id}`} className="text-ink font-medium hover:underline underline-offset-2">{w.patient_name || "Patient"}</Link>
+              <p className="text-muted text-[13px]">
                 {[w.reason, w.doctor_name ? `prefers ${w.doctor_name}` : null, w.preferred_date ? `from ${formatDate(w.preferred_date)}` : null, `added ${formatDate(w.created_at)}`]
                   .filter(Boolean).join(" · ")}
               </p>
@@ -97,7 +91,7 @@ export default function WaitlistPage() {
                 <Button size="sm" variant="outline" onClick={() => setBooking(w)}>Book slot</Button>
               )}
               <select aria-label="Status" value={w.status} onChange={(e) => updateStatus(w.id, e.target.value)}
-                className="text-xs border border-line rounded-md px-2 py-1.5 bg-surface text-ink">
+                className="text-[13px] border rounded-md pl-2.5 h-7 bg-surface text-ink">
                 {WAITLIST_TABS.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
               </select>
             </div>

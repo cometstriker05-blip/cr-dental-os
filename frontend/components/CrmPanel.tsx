@@ -1,4 +1,7 @@
 "use client";
+import { useRouter } from "next/navigation";
+import Link from "next/link";
+import { Plus } from "lucide-react";
 
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
@@ -13,7 +16,8 @@ import { formatDate, phoneForLinks } from "@/lib/format";
 
 const input = "w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink";
 
-export default function CrmPanel({ tab }: { tab: "campaigns" | "referrals" }) {
+export default function CrmPanel({ tab, createKey = 0 }: { tab: "campaigns" | "referrals"; createKey?: number }) {
+  const router = useRouter();
   const { toast } = useToast();
   const [campaigns, setCampaigns] = useState<any[]>([]);
   const [referrals, setReferrals] = useState<any[]>([]);
@@ -65,6 +69,23 @@ export default function CrmPanel({ tab }: { tab: "campaigns" | "referrals" }) {
     }
   }
 
+  // The page header's "New …" button bumps createKey to open the matching form.
+  useEffect(() => {
+    if (!createKey) return;
+    if (tab === "campaigns") { setCampaignForm({ name: "", due_months: "6" }); setPicked([]); setShowCampaignForm(true); }
+    else { setReferrer(null); setReferralForm({ referred_name: "", referred_phone: "" }); setShowReferralForm(true); }
+  }, [createKey]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  async function handleRegister(r: any) {
+    try {
+      const row = await api.convertReferral(r.id);
+      toast(`${r.referred_name} registered as a patient`, "success");
+      router.push(`/patients/${row.converted_patient_id}`);
+    } catch (err: any) {
+      toast(err.message, "error");
+    }
+  }
+
   async function handleActivate(id: string) {
     try { await api.activateCampaign(id); toast("Campaign activated", "success"); loadAll(); }
     catch (err: any) { toast(err.message, "error"); }
@@ -77,27 +98,18 @@ export default function CrmPanel({ tab }: { tab: "campaigns" | "referrals" }) {
 
   return (
     <div>
-      <div className="flex justify-end mb-4">
-        <Button onClick={() => {
-          if (tab === "campaigns") { setCampaignForm({ name: "", due_months: "6" }); setPicked([]); setShowCampaignForm(true); }
-          else { setReferrer(null); setReferralForm({ referred_name: "", referred_phone: "" }); setShowReferralForm(true); }
-        }}>
-          + New {tab === "campaigns" ? "campaign" : "referral"}
-        </Button>
-      </div>
-
       {tab === "campaigns" ? (
-        <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
+        <div className="border border-line rounded-xl bg-surface divide-y divide-line">
           {campaigns.length === 0 && (
             <p className="px-5 py-10 text-sm text-muted text-center">
               No campaigns yet. A campaign groups patients due for a check-up so you can work through them together.
             </p>
           )}
           {campaigns.map((c) => (
-            <div key={c.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div key={c.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
               <div>
                 <p className="text-ink font-medium">{c.name}</p>
-                <p className="text-muted text-xs">
+                <p className="text-muted text-[13px]">
                   {c.target_count} patient{c.target_count === 1 ? "" : "s"} · {c.contacted_count} contacted
                   {c.target_criteria ? ` · ${c.target_criteria}` : ""} · {formatDate(c.created_at)}
                 </p>
@@ -111,13 +123,13 @@ export default function CrmPanel({ tab }: { tab: "campaigns" | "referrals" }) {
           ))}
         </div>
       ) : (
-        <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
-          {referrals.length === 0 && <p className="px-5 py-10 text-sm text-muted text-center">No referrals yet.</p>}
+        <div className="border border-line rounded-xl bg-surface divide-y divide-line">
+          {referrals.length === 0 && <p className="px-5 py-12 text-sm text-muted text-center">No referrals yet. When a patient sends a friend or relative, note it here and register them when they call.</p>}
           {referrals.map((r) => (
-            <div key={r.id} className="px-5 py-3.5 flex flex-wrap items-center justify-between gap-3 text-sm">
+            <div key={r.id} className="px-4 py-3 flex flex-wrap items-center justify-between gap-3 text-sm">
               <div>
                 <p className="text-ink font-medium">{r.referred_name}</p>
-                <p className="text-muted text-xs">
+                <p className="text-muted text-[13px]">
                   {[r.referred_phone, r.referring_patient_name ? `referred by ${r.referring_patient_name}` : null, formatDate(r.created_at)].filter(Boolean).join(" · ")}
                 </p>
               </div>
@@ -125,7 +137,16 @@ export default function CrmPanel({ tab }: { tab: "campaigns" | "referrals" }) {
                 {r.referred_phone && !r.converted && (
                   <Button asChild size="sm" variant="ghost"><a href={`tel:+${phoneForLinks(r.referred_phone)}`}>Call</a></Button>
                 )}
-                <span className={`text-xs ${r.converted ? "text-success" : "text-muted"}`}>{r.converted ? "✓ Became a patient" : "Not yet visited"}</span>
+                {r.converted ? (
+                  r.converted_patient_id
+                    ? <Button asChild size="sm" variant="ghost"><Link href={`/patients/${r.converted_patient_id}`}>Open patient</Link></Button>
+                    : <span className="text-[13px] text-success">Joined</span>
+                ) : (
+                  <Button size="sm" variant="outline" onClick={() => handleRegister(r)} disabled={!r.referred_phone}
+                    title={r.referred_phone ? "Register them as a patient" : "Add a phone number to register them"}>
+                    Register as patient
+                  </Button>
+                )}
               </div>
             </div>
           ))}
@@ -136,13 +157,13 @@ export default function CrmPanel({ tab }: { tab: "campaigns" | "referrals" }) {
         <form onSubmit={handleCreateCampaign} className="space-y-4">
           <div>
             <Label htmlFor="cf-name">Campaign name</Label>
-            <input id="cf-name" required autoFocus placeholder="e.g. 6-month check-up — October" value={campaignForm.name}
+            <input id="cf-name" required autoFocus placeholder="e.g. October check-up reminders" value={campaignForm.name}
               onChange={(e) => setCampaignForm({ ...campaignForm, name: e.target.value })} className={input} />
           </div>
           <div>
             <Label htmlFor="cf-due">Include everyone not seen in</Label>
             <select id="cf-due" value={campaignForm.due_months} onChange={(e) => setCampaignForm({ ...campaignForm, due_months: e.target.value })} className={input}>
-              <option value="">— hand-pick patients only —</option>
+              <option value="">Hand-pick patients only</option>
               {[3, 6, 9, 12, 18, 24].map((m) => <option key={m} value={m}>{m} months</option>)}
             </select>
             <p className="text-xs text-muted mt-1">Only patients with no upcoming appointment are included.</p>

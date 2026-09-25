@@ -148,7 +148,7 @@ export default function BookingModal({
             className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink"
           >
             <option value="">Select doctor</option>
-            {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}{d.specialization ? ` — ${d.specialization}` : ""}</option>)}
+            {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}{d.specialization ? ` (${d.specialization})` : ""}</option>)}
           </select>
         </div>
 
@@ -185,7 +185,7 @@ export default function BookingModal({
                 key={m}
                 type="button"
                 onClick={() => setDuration(m)}
-                className={`px-3 py-1.5 rounded-md border text-xs ${duration === m ? "border-clinical bg-clinical/10 text-clinical font-medium" : "border-line text-muted hover:text-ink"}`}
+                className={`h-7 px-2.5 rounded-md border text-[13px] ${duration === m ? "border-clinical/50 bg-clinical/[0.08] text-clinical font-medium" : "border-line bg-surface text-muted hover:text-ink hover:border-lineStrong"}`}
               >
                 {m < 60 ? `${m} min` : `${m / 60} hr${m > 60 ? "s" : ""}`}
               </button>
@@ -201,7 +201,7 @@ export default function BookingModal({
                 key={r}
                 type="button"
                 onClick={() => setReason(r)}
-                className={`px-2.5 py-1 rounded-full border text-xs ${reason === r ? "border-clinical bg-clinical/10 text-clinical" : "border-line text-muted hover:text-ink"}`}
+                className={`h-7 px-2.5 rounded-md border text-[13px] ${reason === r ? "border-clinical/50 bg-clinical/[0.08] text-clinical font-medium" : "border-line bg-surface text-muted hover:border-lineStrong hover:text-ink"}`}
               >
                 {r}
               </button>

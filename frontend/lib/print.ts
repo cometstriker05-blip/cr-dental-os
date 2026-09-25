@@ -123,7 +123,7 @@ export function printInvoice(invoice: any, patient?: any) {
     ? `<div class="meta-label" style="margin-top:16px">Payments received</div>
        <table><thead><tr><th>Date</th><th>Method</th><th>Reference</th><th class="num">Amount</th></tr></thead><tbody>${payments
          .map(
-           (p) => `<tr><td>${fmtDate(p.paid_at)}</td><td>${esc(PAYMENT_METHODS[p.method] || p.method)}</td><td>${esc(p.reference || "—")}</td><td class="num">${money(p.amount)}</td></tr>`
+           (p) => `<tr><td>${fmtDate(p.paid_at)}</td><td>${esc(PAYMENT_METHODS[p.method] || p.method)}</td><td>${esc(p.reference || "–")}</td><td class="num">${money(p.amount)}</td></tr>`
          )
          .join("")}</tbody></table>`
     : "";
@@ -166,7 +166,7 @@ export function printInvoice(invoice: any, patient?: any) {
 export function printPrescription(note: any, patient: any, doctorName?: string) {
   const years = ageFrom(patient?.date_of_birth);
   const age = years != null ? `${years} yrs` : "";
-  openPrintWindow(`Prescription — ${patient?.full_name || "Patient"}`, `
+  openPrintWindow(`Prescription, ${patient?.full_name || "Patient"}`, `
     <div class="doc-title">Prescription</div>
     <div class="meta">
       <div class="meta-block">
@@ -205,17 +205,17 @@ export function printDaySheet(day: Date, appts: any[]) {
           const t = new Date(a.start_time).toLocaleTimeString("en-IN", { hour: "numeric", minute: "2-digit" });
           return `<tr>
             <td>${esc(t)}</td>
-            <td>${esc(a.patient_name || "—")}</td>
+            <td>${esc(a.patient_name || "–")}</td>
             <td>${esc(a.patient_phone || "")}</td>
-            <td>${esc(a.reason || "—")}</td>
-            <td>${esc(a.doctor_name || "—")}</td>
+            <td>${esc(a.reason || "–")}</td>
+            <td>${esc(a.doctor_name || "–")}</td>
             <td style="text-transform:capitalize">${esc((a.status || "").replace(/_/g, " "))}</td>
           </tr>`;
         })
         .join("")
     : `<tr><td colspan="6" style="color:#8a94a6">No appointments scheduled.</td></tr>`;
 
-  openPrintWindow(`Day sheet — ${fmtDate(day)}`, `
+  openPrintWindow(`Day sheet, ${fmtDate(day)}`, `
     <div class="doc-title">Appointment Day Sheet</div>
     <div class="meta"><div class="meta-block"><div class="meta-label">Date</div><strong>${fmtDate(day)}</strong> · ${sorted.length} appointment(s)</div></div>
     <table>

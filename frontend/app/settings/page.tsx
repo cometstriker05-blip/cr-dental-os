@@ -8,19 +8,55 @@ import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/Toast";
 
-const PROFILE_FIELDS: { key: string; label: string; hint?: string; wide?: boolean; multiline?: boolean }[] = [
-  { key: "clinic_name", label: "Clinic name" },
-  { key: "lead_doctor", label: "Lead doctor (letterhead)", hint: "e.g. Dr. C. Vijai Krishnan, MDS" },
-  { key: "tagline", label: "Speciality line", wide: true },
-  { key: "address", label: "Address", wide: true },
-  { key: "phone", label: "Phone", hint: "Used in reminder messages too" },
-  { key: "email", label: "Email" },
-  { key: "website", label: "Website" },
-  { key: "gstin", label: "GSTIN", hint: "Printed on invoices when set" },
-  { key: "working_hours", label: "Working hours", hint: "e.g. Mon–Sat 10am–1pm, 5pm–9pm", wide: true },
-  { key: "invoice_footer", label: "Invoice footer", hint: "e.g. payment terms or a thank-you line", wide: true, multiline: true },
-  { key: "prescription_footer", label: "Advice printed on prescriptions", hint: "e.g. general post-treatment instructions", wide: true, multiline: true },
+type ProfileField = { key: string; label: string; hint?: string; wide?: boolean; multiline?: boolean; placeholder?: string };
+
+// Grouped the way the clinic thinks about them: what's printed at the top of a
+// page, how patients reach them, and what goes on bills and prescriptions.
+const PROFILE_GROUPS: { title: string; blurb: string; fields: ProfileField[] }[] = [
+  {
+    title: "Letterhead",
+    blurb: "Printed at the top of invoices, receipts, prescriptions and day sheets.",
+    fields: [
+      { key: "clinic_name", label: "Clinic name" },
+      { key: "lead_doctor", label: "Lead doctor", placeholder: "Dr. C. Vijai Krishnan, MDS" },
+      { key: "tagline", label: "Speciality line", wide: true },
+    ],
+  },
+  {
+    title: "Contact",
+    blurb: "Shown on printouts and used in reminder messages to patients.",
+    fields: [
+      { key: "address", label: "Address", wide: true },
+      { key: "phone", label: "Phone" },
+      { key: "email", label: "Email" },
+      { key: "website", label: "Website" },
+      { key: "working_hours", label: "Working hours", placeholder: "Mon\u2013Sat 10am\u20131pm, 5pm\u20139pm" },
+    ],
+  },
+  {
+    title: "Bills & prescriptions",
+    blurb: "GSTIN prints on invoices only when set. Each doctor's registration number comes from their staff profile.",
+    fields: [
+      { key: "gstin", label: "GSTIN" },
+      { key: "invoice_footer", label: "Invoice footer", wide: true, multiline: true, placeholder: "Payment terms or a thank-you line" },
+      { key: "prescription_footer", label: "Advice on prescriptions", wide: true, multiline: true, placeholder: "General post-treatment instructions" },
+    ],
+  },
 ];
+const PROFILE_FIELDS = PROFILE_GROUPS.flatMap((g) => g.fields);
+
+/** Settings row: what it is on the left, the controls on the right. */
+function SettingsSection({ title, blurb, children }: { title: string; blurb?: React.ReactNode; children: React.ReactNode }) {
+  return (
+    <section className="grid md:grid-cols-[15rem_1fr] gap-x-10 gap-y-4 py-8 border-t border-line first:border-t-0 first:pt-0">
+      <div>
+        <h2 className="text-sm font-semibold text-ink">{title}</h2>
+        {blurb && <p className="text-[13px] text-muted mt-1 leading-5">{blurb}</p>}
+      </div>
+      <div className="min-w-0">{children}</div>
+    </section>
+  );
+}
 
 function ClinicProfileCard({ canEdit }: { canEdit: boolean }) {
   const { toast } = useToast();
@@ -43,7 +79,7 @@ function ClinicProfileCard({ canEdit }: { canEdit: boolean }) {
       Object.entries(form).forEach(([k, v]) => { payload[k] = v.trim() || null; });
       const saved = await api.saveClinicProfile(payload);
       setClinic(saved);
-      toast("Clinic profile saved — printouts use it right away", "success");
+      toast("Clinic profile saved. Printouts use it right away", "success");
     } catch (err: any) {
       toast(err.message, "error");
     } finally {
@@ -51,38 +87,39 @@ function ClinicProfileCard({ canEdit }: { canEdit: boolean }) {
     }
   }
 
+  const field = "w-full border rounded-md px-3 text-sm bg-surface text-ink disabled:opacity-60";
   return (
-    <form onSubmit={save} className="border border-line rounded-xl bg-surface shadow-card p-6 mb-10">
-      <h3 className="text-base font-medium text-ink mb-1">Clinic profile</h3>
-      <p className="text-xs text-muted mb-5">Appears on the letterhead of invoices, receipts, prescriptions and day sheets, and in patient reminders.</p>
-      <div className="grid sm:grid-cols-2 gap-4">
-        {PROFILE_FIELDS.map((f) => (
-          <div key={f.key} className={f.wide ? "sm:col-span-2" : ""}>
-            <Label htmlFor={`cp-${f.key}`}>{f.label}</Label>
-            {f.multiline ? (
-              <textarea id={`cp-${f.key}`} rows={2} disabled={!canEdit} value={form[f.key] || ""}
-                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink disabled:opacity-60" />
-            ) : (
-              <input id={`cp-${f.key}`} disabled={!canEdit} required={f.key === "clinic_name"} value={form[f.key] || ""}
-                onChange={(e) => setForm({ ...form, [f.key]: e.target.value })}
-                className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink disabled:opacity-60" />
-            )}
-            {f.hint && <p className="text-[11px] text-muted mt-1">{f.hint}</p>}
+    <form onSubmit={save}>
+      {PROFILE_GROUPS.map((g) => (
+        <SettingsSection key={g.title} title={g.title} blurb={g.blurb}>
+          <div className="grid sm:grid-cols-2 gap-x-4 gap-y-4 max-w-2xl">
+            {g.fields.map((f) => (
+              <div key={f.key} className={f.wide ? "sm:col-span-2" : ""}>
+                <Label htmlFor={`cp-${f.key}`}>{f.label}</Label>
+                {f.multiline ? (
+                  <textarea id={`cp-${f.key}`} rows={2} disabled={!canEdit} value={form[f.key] || ""} placeholder={f.placeholder}
+                    onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} className={`${field} py-2`} />
+                ) : (
+                  <input id={`cp-${f.key}`} disabled={!canEdit} required={f.key === "clinic_name"} value={form[f.key] || ""} placeholder={f.placeholder}
+                    onChange={(e) => setForm({ ...form, [f.key]: e.target.value })} className={`${field} h-9`} />
+                )}
+                {f.hint && <p className="text-xs text-muted mt-1">{f.hint}</p>}
+              </div>
+            ))}
           </div>
-        ))}
-      </div>
-      <p className="text-xs text-muted mt-4">
-        Each doctor&apos;s qualification and Dental Council registration number are set on their staff profile and printed on their prescriptions.
-      </p>
-      {canEdit ? (
-        <Button type="submit" className="mt-5" disabled={saving}>{saving ? "Saving…" : "Save clinic profile"}</Button>
-      ) : (
-        <p className="text-xs text-muted mt-4">Only admins can change these details.</p>
-      )}
+          {g.title === "Bills & prescriptions" && (
+            canEdit ? (
+              <Button type="submit" className="mt-6" disabled={saving}>{saving ? "Saving\u2026" : "Save changes"}</Button>
+            ) : (
+              <p className="text-[13px] text-muted mt-6">Only admins can change these details.</p>
+            )
+          )}
+        </SettingsSection>
+      ))}
     </form>
   );
 }
+
 
 const PROVIDER_LABELS: Record<string, string> = {
   smtp: "Email (SMTP)",
@@ -90,7 +127,7 @@ const PROVIDER_LABELS: Record<string, string> = {
   twilio_whatsapp: "WhatsApp (Twilio)",
   razorpay: "Payments (Razorpay)",
   anthropic: "Handwriting & Scanning (Anthropic)",
-  gemini: "Handwriting & Scanning (Google Gemini — free tier)",
+  gemini: "Handwriting & scanning (Google Gemini, free tier)",
   voice_ai: "AI Voice Receptionist (Vapi)",
 };
 
@@ -182,41 +219,29 @@ function ProviderCard({
   }
 
   return (
-    <div className="border border-line rounded-lg bg-surface p-5">
-      <div className="flex items-center justify-between">
+    <div className="border border-line rounded-lg bg-surface px-4 py-3.5">
+      <div className="flex items-center justify-between gap-3">
         <div>
-          <h3 className="text-base font-medium text-ink">{PROVIDER_LABELS[provider] || provider}</h3>
+          <h3 className="text-sm font-medium text-ink">{PROVIDER_LABELS[provider] || provider}</h3>
           {configured ? (
-            <p className="text-xs text-muted mt-1">
-              {configured.is_active ? (
-                <span className="text-clinical">● Active</span>
-              ) : (
-                <span className="text-muted">○ Disabled</span>
-              )}
-              {" · configured "}
-              {new Date(configured.updated_at).toLocaleDateString()}
+            <p className="text-[13px] text-muted mt-0.5">
+              {configured.is_active ? <span className="text-success">Connected</span> : <span className="text-muted">Turned off</span>}
+              {` \u00b7 updated ${new Date(configured.updated_at).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`}
             </p>
           ) : (
-            <p className="text-xs text-muted mt-1">Not configured</p>
+            <p className="text-[13px] text-faint mt-0.5">Not connected</p>
           )}
         </div>
         <div className="flex gap-2">
           {configured && (
             <>
-              <button onClick={handleToggle} className="text-xs text-muted hover:text-ink px-2 py-1">
-                {configured.is_active ? "Disable" : "Enable"}
-              </button>
-              <button onClick={handleDelete} className="text-xs text-red-600 hover:underline px-2 py-1">
-                Remove
-              </button>
+              <Button variant="ghost" size="sm" onClick={handleToggle}>{configured.is_active ? "Turn off" : "Turn on"}</Button>
+              <Button variant="ghost" size="sm" className="hover:text-danger" onClick={handleDelete}>Remove</Button>
             </>
           )}
-          <button
-            onClick={() => setExpanded((s) => !s)}
-            className="text-xs bg-primary text-onPrimary px-3 py-1.5 rounded-md hover:bg-primaryDark"
-          >
-            {configured ? "Update" : "Set up"}
-          </button>
+          <Button variant="outline" size="sm" onClick={() => setExpanded((s) => !s)}>
+            {expanded ? "Close" : configured ? "Edit" : "Connect"}
+          </Button>
         </div>
       </div>
 
@@ -224,30 +249,24 @@ function ProviderCard({
         <form onSubmit={handleSave} className="mt-4 pt-4 border-t border-line space-y-3">
           {fields.map((field) => (
             <div key={field}>
-              <label className="block text-xs text-ink/70 mb-1">{FIELD_LABELS[field] || field}</label>
+              <Label>{FIELD_LABELS[field] || field}</Label>
               <input
                 required
                 type={SECRET_FIELDS.has(field) ? "password" : "text"}
                 value={form[field] || ""}
                 onChange={(e) => setForm({ ...form, [field]: e.target.value })}
-                className="w-full border border-line rounded-md px-3 py-2 text-sm"
+                className="w-full border rounded-md px-3 h-9 text-sm bg-surface text-ink"
               />
             </div>
           ))}
-          {error && <p className="text-sm text-red-600">{error}</p>}
-          <button
-            type="submit"
-            disabled={saving}
-            className="bg-clinical text-white text-sm px-4 py-2 rounded-md hover:bg-clinical/90 disabled:opacity-60"
-          >
-            {saving ? "Saving..." : "Save credentials"}
-          </button>
+          {error && <p className="text-sm text-danger">{error}</p>}
+          <Button type="submit" disabled={saving}>{saving ? "Saving\u2026" : "Save"}</Button>
         </form>
       )}
 
       {configured && (
         <div className="mt-4 pt-4 border-t border-line">
-          <p className="text-xs text-ink/70 mb-2">
+          <p className="text-[13px] text-muted mb-2">
             {NO_RECIPIENT_PROVIDERS.has(provider) ? "Confirm the API key works:" : "Send a real test message to confirm this works:"}
           </p>
           <div className="flex gap-2">
@@ -256,19 +275,19 @@ function ProviderCard({
                 placeholder={provider === "smtp" ? "test@email.com" : "+91XXXXXXXXXX"}
                 value={testRecipient}
                 onChange={(e) => setTestRecipient(e.target.value)}
-                className="flex-1 border border-line rounded-md px-3 py-2 text-xs"
+                className="flex-1 border rounded-md px-3 h-8 text-[13px] bg-surface text-ink"
               />
             )}
             <button
               onClick={handleTest}
               disabled={testing || (!NO_RECIPIENT_PROVIDERS.has(provider) && !testRecipient)}
-              className="text-xs bg-primary text-onPrimary px-3 py-2 rounded-md hover:bg-primaryDark disabled:opacity-60"
+              className="text-[13px] font-medium bg-primary text-onPrimary px-3 h-8 rounded-md hover:bg-primaryDark disabled:opacity-50"
             >
-              {testing ? "Testing..." : NO_RECIPIENT_PROVIDERS.has(provider) ? "Test connection" : "Send test"}
+              {testing ? "Testing…" : NO_RECIPIENT_PROVIDERS.has(provider) ? "Test connection" : "Send test"}
             </button>
           </div>
           {testResult && (
-            <p className={`text-xs mt-2 ${testResult.success ? "text-clinical" : "text-red-600"}`}>
+            <p className={`text-xs mt-2 ${testResult.success ? "text-clinical" : "text-danger"}`}>
               {testResult.success ? "✓ " : "✗ "}
               {testResult.message}
             </p>
@@ -347,7 +366,7 @@ function VoicePersonaPanel() {
         Choose which languages patients can be called in and which assistant/voice to use.
       </p>
 
-      {error && <p className="text-sm text-red-600 mb-3">{error}</p>}
+      {error && <p className="text-sm text-danger mb-3">{error}</p>}
 
       <div className="space-y-4">
         <div>
@@ -410,9 +429,9 @@ function VoicePersonaPanel() {
               placeholder="Custom language label"
               value={customLanguage}
               onChange={(e) => setCustomLanguage(e.target.value)}
-              className="flex-1 border border-line rounded-md px-3 py-2 text-xs"
+              className="flex-1 border rounded-md px-3 h-8 text-[13px] bg-surface text-ink"
             />
-            <button onClick={addCustomLanguage} className="text-xs bg-primary text-onPrimary px-3 py-2 rounded-md hover:bg-primaryDark">
+            <button onClick={addCustomLanguage} className="text-[13px] font-medium bg-primary text-onPrimary px-3 h-8 rounded-md hover:bg-primaryDark">
               Add
             </button>
           </div>
@@ -446,7 +465,7 @@ function VoicePersonaPanel() {
         <button
           onClick={handleSave}
           disabled={saving}
-          className="bg-clinical text-white text-sm px-4 py-2 rounded-md hover:bg-clinical/90 disabled:opacity-60"
+          className="bg-primary text-onPrimary text-sm font-medium px-3 h-8 rounded-md hover:bg-primaryDark disabled:opacity-50"
         >
           {saving ? "Saving..." : "Save persona settings"}
         </button>
@@ -480,18 +499,17 @@ export default function SettingsPage() {
 
   return (
     <div>
-      <PageHeader eyebrow="Admin" title="Settings" description="Clinic details and connected services. Changes take effect immediately." />
+      <PageHeader title="Settings" />
 
       <ClinicProfileCard canEdit={me?.role === "admin"} />
 
-      <h3 className="text-base font-medium text-ink mb-1">Integrations</h3>
-      <p className="text-sm text-muted mb-4">Connect email, SMS, WhatsApp and AI providers — no redeploy needed.</p>
+      <SettingsSection title="Connected services" blurb="Email, SMS, WhatsApp and AI providers. Changes apply straight away.">
       {error && !error.includes("permission") && <p className="text-sm text-danger mb-4">{error}</p>}
       {error?.includes("permission") && (
-        <p className="text-sm text-muted mb-4">Only admin accounts can manage integrations.</p>
+        <p className="text-sm text-muted mb-4">Only admin accounts can manage connected services.</p>
       )}
 
-      <div className="space-y-4">
+      <div className="space-y-3 max-w-2xl">
         {Object.entries(catalog).map(([provider, fields]) => {
           const providerConfig = configured.find((c) => c.provider === provider);
           return (
@@ -507,6 +525,7 @@ export default function SettingsPage() {
           );
         })}
       </div>
+      </SettingsSection>
     </div>
   );
 }

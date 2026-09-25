@@ -16,7 +16,7 @@ export default function PageError({ error, reset }: { error: Error & { digest?: 
       </div>
       <h1 className="text-2xl font-serif font-semibold text-ink mb-2">This screen hit a problem</h1>
       <p className="text-sm text-muted max-w-sm mb-8">
-        Nothing you saved has been lost. Try again — if it keeps happening, note what you clicked and let your admin know.
+        Nothing you saved has been lost. Try again, and if it keeps happening, note what you clicked and tell your admin.
       </p>
       <div className="flex gap-3">
         <button

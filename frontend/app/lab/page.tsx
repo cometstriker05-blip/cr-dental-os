@@ -3,6 +3,8 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
+import { statusLabel } from "@/components/StatusBadge";
+import Segmented from "@/components/Segmented";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
@@ -72,7 +74,7 @@ export default function LabPage() {
     setCases((prev) => prev.map((x) => (x.id === c.id ? { ...x, status } : x)));
     try {
       await api.updateLabCase(c.id, { status });
-      if (status === "ready") toast(`${c.patient_name}'s ${c.case_type} is ready — call to book the fitting`, "info");
+      if (status === "ready") toast(`${c.patient_name}'s ${c.case_type} is back from the lab. Call to book the fitting`, "info");
     } catch (err: any) {
       toast(err.message, "error");
     }
@@ -82,44 +84,39 @@ export default function LabPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Clinic"
         title="Lab work"
-        description="Crowns, bridges, dentures and aligners sent to dental labs."
-        actions={<><Button onClick={openForm}><Plus size={16} /> Lab case</Button></>}
+        actions={<><Button onClick={openForm}><Plus size={16} /> New lab case</Button></>}
       />
 
-      {(overdue > 0 || ready > 0) && (
-        <div className="flex flex-wrap gap-2 mb-4 text-sm">
-          {overdue > 0 && <span className="px-3 py-1.5 rounded-full bg-danger/10 text-danger">{overdue} overdue from lab</span>}
-          {ready > 0 && <span className="px-3 py-1.5 rounded-full bg-clinical/10 text-clinical">{ready} ready to fit</span>}
-        </div>
-      )}
-
-      <div className="inline-flex rounded-lg bg-ink/[0.05] p-0.5 text-sm mb-4" role="tablist">
-        {([["open", "In progress"], ["done", "Delivered / cancelled"]] as const).map(([k, l]) => (
-          <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-            className={`px-3 py-1.5 rounded-md ${tab === k ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink"}`}>{l}</button>
-        ))}
+      <div className="flex flex-wrap items-center gap-x-5 gap-y-2 mb-4">
+        <Segmented label="Lab cases" value={tab} onChange={setTab} options={[["open", "At the lab"], ["done", "Delivered or cancelled"]] as const} />
+        {tab === "open" && (overdue > 0 || ready > 0) && (
+          <p className="text-[13px] text-muted">
+            {overdue > 0 && <span className="text-danger font-medium">{overdue} overdue</span>}
+            {overdue > 0 && ready > 0 && " \u00b7 "}
+            {ready > 0 && <span className="text-clinical font-medium">{ready} ready to fit</span>}
+          </p>
+        )}
       </div>
 
-      <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
+      <div className="border border-line rounded-xl bg-surface divide-y divide-line">
         {shown.length === 0 && <p className="px-5 py-10 text-sm text-muted text-center">{tab === "open" ? "No cases at the lab right now." : "Nothing here yet."}</p>}
         {shown.map((c) => {
           const late = OPEN.has(c.status) && c.expected_delivery && c.expected_delivery < today;
           return (
-            <div key={c.id} className="px-5 py-4 flex flex-wrap items-center gap-4 text-sm">
+            <div key={c.id} className="px-4 py-3 flex flex-wrap items-center gap-4 text-sm">
               <div className="flex-1 min-w-[14rem]">
                 <p className="font-medium">
-                  <Link href={`/patients/${c.patient_id}`} className="text-ink hover:text-clinical">{c.patient_name || "Patient"}</Link>
-                  <span className="text-muted"> — {titleCase(c.case_type)}{c.tooth_numbers ? ` · tooth ${c.tooth_numbers}` : ""}</span>
+                  <Link href={`/patients/${c.patient_id}`} className="text-ink hover:underline underline-offset-2">{c.patient_name || "Patient"}</Link>
+                  <span className="text-muted"> · {titleCase(c.case_type)}{c.tooth_numbers ? ` · tooth ${c.tooth_numbers}` : ""}</span>
                 </p>
-                <p className="text-muted text-xs">
+                <p className="text-muted text-[13px]">
                   {c.external_lab_name || "In-house"} · sent {formatDate(c.submitted_at)}
                   {c.doctor_name ? ` · ${c.doctor_name}` : ""}
                 </p>
                 {c.notes && <p className="text-xs text-muted mt-0.5">{c.notes}</p>}
               </div>
-              <div className="text-xs text-right w-44 whitespace-nowrap">
+              <div className="text-[13px] text-right w-44 whitespace-nowrap">
                 {c.status === "delivered" ? (
                   <span className="text-success">Delivered {formatDate(c.delivered_at)}</span>
                 ) : c.expected_delivery ? (
@@ -129,8 +126,8 @@ export default function LabPage() {
                 )}
               </div>
               <select aria-label="Status" value={c.status} onChange={(e) => updateStatus(c, e.target.value)}
-                className="text-xs border border-line rounded-md px-2 py-1.5 bg-surface text-ink">
-                {STATUSES.map((s) => <option key={s} value={s}>{titleCase(s)}</option>)}
+                className="text-[13px] border rounded-md pl-2.5 h-8 bg-surface text-ink w-40">
+                {STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
               </select>
             </div>
           );

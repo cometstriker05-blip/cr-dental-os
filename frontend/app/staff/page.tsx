@@ -2,10 +2,12 @@
 
 import { useEffect, useState } from "react";
 import PageHeader from "@/components/PageHeader";
+import Tabs from "@/components/Tabs";
+import Avatar from "@/components/Avatar";
+import { Badge } from "@/components/ui/badge";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
-import StatCard from "@/components/StatCard";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -43,6 +45,7 @@ export default function StaffPage() {
   const [staff, setStaff] = useState<any[]>([]);
   const [me, setMe] = useState<any>(null);
   const [tab, setTab] = useState<"doctor" | "general">("doctor");
+  const [showInactive, setShowInactive] = useState(false);
   const [loadError, setLoadError] = useState<string | null>(null);
 
   const [showForm, setShowForm] = useState(false);
@@ -75,7 +78,7 @@ export default function StaffPage() {
     setSaving(true);
     try {
       await api.registerStaff({ ...form, email: form.email.trim() });
-      toast(`${form.name} added. Share their temporary password — they'll choose their own at first sign-in.`, "success");
+      toast(`${form.name} added. Share the temporary password; they'll choose their own at first sign-in.`, "success");
       setForm(EMPTY_FORM);
       setShowForm(false);
       load();
@@ -142,23 +145,21 @@ export default function StaffPage() {
     }
   }
 
-  const doctors = staff.filter((s) => s.role === "doctor");
-  const general = staff.filter((s) => s.role !== "doctor");
-  const shown = tab === "doctor" ? doctors : general;
+  // Deactivated accounts sink to the bottom of each list; active ones stay in the order they were added.
+  const byActive = (list: any[]) => [...list.filter((x) => x.is_active), ...list.filter((x) => !x.is_active)];
+  const doctors = byActive(staff.filter((s) => s.role === "doctor"));
+  const general = byActive(staff.filter((s) => s.role !== "doctor"));
+  const inTab = tab === "doctor" ? doctors : general;
+  const inactiveCount = inTab.filter((x) => !x.is_active).length;
+  const shown = showInactive ? inTab : inTab.filter((x) => x.is_active);
+  const activeCount = (list: any[]) => list.filter((x) => x.is_active).length;
 
   return (
     <div>
       <PageHeader
-        eyebrow="Admin"
         title="Staff"
-        description="Doctor, front-desk and admin accounts."
-        actions={<><Button onClick={() => { setForm({ ...EMPTY_FORM, role: tab === "doctor" ? "doctor" : "receptionist", password: generateTempPassword() }); setFormError(null); setShowForm(true); }}><Plus size={16} /> Staff member</Button></>}
+        actions={<><Button onClick={() => { setForm({ ...EMPTY_FORM, role: tab === "doctor" ? "doctor" : "receptionist", password: generateTempPassword() }); setFormError(null); setShowForm(true); }}><Plus size={16} /> Add staff</Button></>}
       />
-
-      <div className="grid grid-cols-2 gap-4 mb-6">
-        <StatCard label="Doctors" value={String(doctors.filter((d) => d.is_active).length)} />
-        <StatCard label="General staff" value={String(general.filter((d) => d.is_active).length)} />
-      </div>
 
       {loadError && (
         <p className="text-sm text-danger mb-4">
@@ -166,57 +167,38 @@ export default function StaffPage() {
         </p>
       )}
 
-      <div className="flex gap-6 border-b border-line mb-4" role="tablist">
-        {(["doctor", "general"] as const).map((t) => (
-          <button
-            key={t}
-            role="tab"
-            aria-selected={tab === t}
-            onClick={() => setTab(t)}
-            className={`text-sm pb-3 border-b-2 transition-colors ${tab === t ? "border-clinical text-ink font-medium" : "border-transparent text-muted hover:text-ink"}`}
-          >
-            {t === "doctor" ? `Doctors (${doctors.length})` : `General staff (${general.length})`}
-          </button>
-        ))}
-      </div>
+      <Tabs label="Staff" value={tab} onChange={setTab} className="mb-5"
+        tabs={[["doctor", "Doctors", activeCount(doctors)], ["general", "Front desk & admin", activeCount(general)]]} />
 
-      <div className="border border-line rounded-xl bg-surface shadow-card divide-y divide-line">
-        {shown.length === 0 && <p className="px-5 py-8 text-sm text-muted text-center">No staff in this category yet.</p>}
+      <div className="border border-line rounded-xl bg-surface divide-y divide-line">
+        {shown.length === 0 && <p className="px-5 py-10 text-sm text-muted text-center">No one here yet.</p>}
         {shown.map((s) => {
           const isMe = me?.id === s.id;
           return (
-            <div key={s.id} className={`px-5 py-4 flex flex-wrap items-center gap-4 ${s.is_active ? "" : "opacity-60"}`}>
-              <div className="w-10 h-10 rounded-full bg-clinical/10 flex items-center justify-center text-clinical font-semibold text-sm shrink-0">
-                {s.name.charAt(0).toUpperCase()}
-              </div>
-              <div className="flex-1 min-w-[12rem]">
+            <div key={s.id} className={`px-4 py-3 flex flex-wrap items-center gap-x-4 gap-y-2 ${s.is_active ? "" : "bg-paper/40"}`}>
+              <Avatar name={s.name} size={34} className={s.is_active ? "" : "opacity-50"} />
+              <div className={`flex-1 min-w-[12rem] ${s.is_active ? "" : "opacity-60"}`}>
                 <p className="text-ink font-medium text-sm flex items-center gap-2 flex-wrap">
                   {s.name}
-                  {isMe && <span className="text-xs text-muted">You</span>}
-                  <span className="text-xs px-1.5 py-0.5 rounded bg-ink/5 text-muted">{s.role}</span>
-                  {!s.is_active && <span className="text-xs px-1.5 py-0.5 rounded bg-danger/10 text-danger">Deactivated</span>}
-                  {s.is_active && s.must_change_password && (
-                    <span className="text-xs px-1.5 py-0.5 rounded bg-warning/10 text-warning">Temporary password</span>
-                  )}
+                  {isMe && <span className="text-xs font-normal text-muted">(you)</span>}
+                  {tab === "general" && <span className="text-xs font-normal text-muted capitalize">{s.role === "receptionist" ? "Front desk" : s.role}</span>}
+                  {!s.is_active && <Badge className="bg-ink/[0.06] text-muted">Deactivated</Badge>}
+                  {s.is_active && s.must_change_password && <Badge className="bg-warning/[0.11] text-warning">Temporary password</Badge>}
                 </p>
-                <p className="text-muted text-xs mt-0.5">
-                  {[s.qualification, s.specialization, s.registration_number ? `Reg. ${s.registration_number}` : null, s.email, s.phone].filter(Boolean).join(" · ")}
+                <p className="text-muted text-[13px] mt-0.5">
+                  {[s.qualification, s.specialization, s.registration_number ? `Reg. ${s.registration_number}` : null].filter(Boolean).join(" \u00b7 ") || (tab === "doctor" ? <span className="text-warning">Add qualification and registration number for prescriptions</span> : null)}
                 </p>
-                <p className="text-muted/80 text-[11px] mt-0.5">{lastSeen(s.last_login_at)}</p>
+                <p className="text-faint text-xs mt-0.5">{[s.email, s.phone, lastSeen(s.last_login_at)].filter(Boolean).join(" \u00b7 ")}</p>
               </div>
               <div className="flex items-center gap-1">
                 <Button variant="ghost" size="sm" onClick={() => setEditing({ ...s })}>Edit</Button>
                 {s.is_active && !isMe && (
-                  <Button
-                    variant="ghost"
-                    size="sm"
-                    onClick={() => { setResetting(s); setTempPassword(generateTempPassword()); setResetDone(false); }}
-                  >
+                  <Button variant="ghost" size="sm" onClick={() => { setResetting(s); setTempPassword(generateTempPassword()); setResetDone(false); }}>
                     Reset password
                   </Button>
                 )}
                 {s.is_active && !isMe && (
-                  <Button variant="ghost" size="sm" className="text-danger hover:text-danger" onClick={() => setConfirmDeactivate(s)}>
+                  <Button variant="ghost" size="sm" className="hover:text-danger" onClick={() => setConfirmDeactivate(s)}>
                     Deactivate
                   </Button>
                 )}
@@ -228,9 +210,14 @@ export default function StaffPage() {
           );
         })}
       </div>
+      {inactiveCount > 0 && (
+        <button onClick={() => setShowInactive((v) => !v)} className="mt-3 text-[13px] text-muted hover:text-ink">
+          {showInactive ? "Hide deactivated accounts" : `Show ${inactiveCount} deactivated account${inactiveCount === 1 ? "" : "s"}`}
+        </button>
+      )}
 
       {/* Add staff */}
-      <Modal open={showForm} onClose={() => setShowForm(false)} title="Add new staff">
+      <Modal open={showForm} onClose={() => setShowForm(false)} title="Add staff">
         <form onSubmit={handleCreate} className="space-y-3">
           <div className="grid grid-cols-3 gap-2" role="radiogroup" aria-label="Role">
             {ROLES.map((r) => (
@@ -282,7 +269,7 @@ export default function StaffPage() {
               <Input id="sf-pw" required value={form.password} onChange={(e) => setForm({ ...form, password: e.target.value })} className="font-mono" />
               <Button type="button" variant="outline" onClick={() => setForm({ ...form, password: generateTempPassword() })}>New</Button>
             </div>
-            <p className="text-xs text-muted mt-1">Share this with them — they'll be asked to set their own when they first sign in.</p>
+            <p className="text-xs text-muted mt-1">Share this with them. They'll set their own when they first sign in.</p>
           </div>
           {formError && <p role="alert" className="text-sm text-danger">{formError}</p>}
           <Button type="submit" className="w-full" disabled={saving || !passwordIsValid(form.password)}>
@@ -343,7 +330,7 @@ export default function StaffPage() {
       </Modal>
 
       {/* Reset password */}
-      <Modal open={!!resetting} onClose={() => setResetting(null)} title={`Reset password — ${resetting?.name || ""}`}>
+      <Modal open={!!resetting} onClose={() => setResetting(null)} title={`Reset password for ${resetting?.name || ""}`}>
         {resetting && !resetDone && (
           <div className="space-y-4">
             <p className="text-sm text-muted">

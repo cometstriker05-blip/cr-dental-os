@@ -99,7 +99,6 @@ export default function AttendancePage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Team"
         title="Attendance & leave"
         description={roster ? `${marked} of ${roster.length} marked for ${formatDate(day)}` : "Loading…"}
         actions={

@@ -4,7 +4,7 @@ import { Suspense, useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import PageHeader from "@/components/PageHeader";
-import { Plus } from "lucide-react";
+import { MessageCircle, Plus, Printer, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import StatCard from "@/components/StatCard";
 import StatusBadge from "@/components/StatusBadge";
@@ -17,6 +17,8 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/Toast";
 import { printInvoice, PAYMENT_METHODS } from "@/lib/print";
 import { formatDate, formatINR, phoneForLinks } from "@/lib/format";
+import { getClinic } from "@/lib/clinic";
+import Segmented from "@/components/Segmented";
 
 type Line = { description: string; quantity: number; unit_price: string; tax_percent: string };
 const EMPTY_LINE: Line = { description: "", quantity: 1, unit_price: "", tax_percent: "0" };
@@ -32,7 +34,7 @@ function MethodPicker({ value, onChange }: { value: string; onChange: (m: string
           role="radio"
           aria-checked={value === m}
           onClick={() => onChange(m)}
-          className={`px-3 py-1.5 rounded-md border text-xs ${value === m ? "border-clinical bg-clinical/10 text-clinical font-medium" : "border-line text-muted hover:text-ink"}`}
+          className={`px-3 h-8 rounded-md border text-[13px] ${value === m ? "border-clinical/50 bg-clinical/[0.08] text-clinical font-medium" : "border-line bg-surface text-muted hover:text-ink hover:border-lineStrong"}`}
         >
           {PAYMENT_METHODS[m]}
         </button>
@@ -47,7 +49,7 @@ function balance(inv: any) {
 
 function receiptText(inv: any) {
   const lines = [
-    `CR Dental Care — ${inv.invoice_number}`,
+    `${getClinic().clinic_name} \u00b7 ${inv.invoice_number}`,
     `Patient: ${inv.patient_name || ""}`,
     `Total: ${formatINR(inv.total, { paise: true })}`,
     `Paid: ${formatINR(inv.amount_paid, { paise: true })}`,
@@ -241,98 +243,91 @@ function BillingInner() {
   return (
     <div>
       <PageHeader
-        eyebrow="Finance"
         title="Billing"
-        description="Invoices, payments and dues."
-        actions={<>{canBill && <Button onClick={openNewInvoice}><Plus size={16} /> Invoice</Button>}</>}
+        actions={<>{canBill && <Button onClick={openNewInvoice}><Plus size={16} /> New invoice</Button>}</>}
       />
 
-      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4 mb-6">
-        <StatCard label="Collected today" value={formatINR(summary?.collected_today)} tone="success" />
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-3 mb-8">
+        <StatCard label="Collected today" value={formatINR(summary?.collected_today)} />
         <StatCard
           label="Collected this month"
           value={formatINR(summary?.collected_this_month)}
           sub={methodBreakdown || "No payments yet this month"}
-          tone="clinical"
         />
         <StatCard
           label="Outstanding"
           value={formatINR(summary?.outstanding_total)}
           sub={`${summary?.outstanding_count ?? 0} unpaid invoice${summary?.outstanding_count === 1 ? "" : "s"}`}
-          tone={summary?.outstanding_total > 0 ? "warning" : "success"}
+          tone={summary?.outstanding_total > 0 ? "warning" : undefined}
         />
       </div>
 
       <div className="flex flex-col sm:flex-row sm:items-center gap-3 mb-4">
-        <div className="inline-flex rounded-lg bg-ink/[0.05] p-0.5 text-sm" role="tablist">
-          {([["all", "All"], ["outstanding", "Unpaid"], ["paid", "Paid"]] as const).map(([k, label]) => (
-            <button key={k} role="tab" aria-selected={tab === k} onClick={() => setTab(k)}
-              className={`px-3 py-1.5 rounded-md ${tab === k ? "bg-surface text-ink shadow-card" : "text-muted hover:text-ink"}`}>
-              {label}
-            </button>
-          ))}
+        <Segmented label="Invoice filter" value={tab} onChange={setTab} options={[["all", "All"], ["outstanding", "Unpaid"], ["paid", "Paid"]] as const} />
+        <div className="relative flex-1">
+          <Search size={15} className="absolute left-3 top-1/2 -translate-y-1/2 text-faint pointer-events-none" />
+          <input
+            type="search"
+            aria-label="Search invoices"
+            placeholder="Search patient, phone or invoice number"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className="w-full border rounded-md pl-8 pr-3 h-8 text-[13px] bg-surface text-ink"
+          />
         </div>
-        <input
-          type="search"
-          aria-label="Search invoices"
-          placeholder="Search by patient, phone or invoice number…"
-          value={search}
-          onChange={(e) => setSearch(e.target.value)}
-          className="flex-1 border border-line rounded-lg px-3 py-2 text-sm bg-surface text-ink placeholder:text-muted"
-        />
       </div>
 
       {/* Phones get a compact card list; the table needs more width than a phone has. */}
       <ul className="sm:hidden border border-line rounded-xl bg-surface divide-y divide-line">
         {!loading && invoices.length === 0 && (
           <li className="px-4 py-10 text-center text-sm text-muted">
-            {search ? "No invoices match your search." : tab === "outstanding" ? "Nothing outstanding — all settled." : "No invoices yet."}
+            {search ? "No invoices match your search." : tab === "outstanding" ? "Nothing outstanding. Every invoice is settled." : "No invoices yet."}
           </li>
         )}
         {invoices.map((inv) => (
           <li key={inv.id}>
             <button onClick={() => openInvoice(inv)} className="w-full text-left px-4 py-3 flex items-start justify-between gap-3 hover:bg-paper">
               <div className="min-w-0">
-                <p className="text-sm font-medium text-ink truncate">{inv.patient_name || "—"}</p>
-                <p className="tabular-nums text-[11px] text-muted">{inv.invoice_number} · {formatDate(inv.created_at)}</p>
+                <p className="text-sm font-medium text-ink truncate">{inv.patient_name || "Unknown patient"}</p>
+                <p className="tabular-nums text-xs text-muted">{inv.invoice_number} · {formatDate(inv.created_at)}</p>
               </div>
               <div className="text-right shrink-0">
                 <p className="tabular-nums text-sm text-ink">{formatINR(inv.total)}</p>
-                {balance(inv) > 0 ? <p className="tabular-nums text-[11px] text-warning">{formatINR(balance(inv))} due</p> : <StatusBadge status={inv.status} />}
+                {balance(inv) > 0 ? <p className="tabular-nums text-xs text-warning">{formatINR(balance(inv))} due</p> : <StatusBadge status={inv.status} />}
               </div>
             </button>
           </li>
         ))}
       </ul>
 
-      <div className="hidden sm:block border border-line rounded-xl bg-surface shadow-card overflow-x-auto">
+      <div className="hidden sm:block border border-line rounded-xl bg-surface overflow-x-auto">
         <table className="w-full text-sm">
           <thead>
-            <tr className="text-left text-xs text-muted border-b border-line">
-              <th className="px-5 py-3 font-medium">Date</th>
-              <th className="px-3 py-3 font-medium">Invoice</th>
-              <th className="px-3 py-3 font-medium">Patient</th>
-              <th className="px-3 py-3 font-medium text-right">Total</th>
-              <th className="px-3 py-3 font-medium text-right">Balance</th>
-              <th className="px-5 py-3 font-medium">Status</th>
+            <tr className="text-left text-xs text-muted border-b border-line bg-paper/50">
+              <th className="px-4 h-9 font-medium">Patient</th>
+              <th className="px-3 h-9 font-medium">Invoice</th>
+              <th className="px-3 h-9 font-medium">Date</th>
+              <th className="px-3 h-9 font-medium text-right">Amount</th>
+              <th className="px-3 h-9 font-medium text-right">Balance</th>
+              <th className="px-4 h-9 font-medium">Status</th>
             </tr>
           </thead>
           <tbody className="divide-y divide-line">
             {!loading && invoices.length === 0 && (
               <tr><td colSpan={6} className="px-5 py-10 text-center text-muted">
-                {search ? "No invoices match your search." : tab === "outstanding" ? "Nothing outstanding — all settled." : "No invoices yet."}
+                {search ? "No invoices match your search." : tab === "outstanding" ? "Nothing outstanding. Every invoice is settled." : "No invoices yet."}
               </td></tr>
             )}
             {invoices.map((inv) => (
-              <tr key={inv.id} onClick={() => openInvoice(inv)} className="cursor-pointer hover:bg-paper transition-colors">
-                <td className="px-5 py-3 text-muted whitespace-nowrap">{formatDate(inv.created_at)}</td>
-                <td className="px-3 py-3 text-ink tabular-nums text-xs whitespace-nowrap">{inv.invoice_number}</td>
-                <td className="px-3 py-3 text-ink font-medium">{inv.patient_name || "—"}</td>
-                <td className="px-3 py-3 text-right tabular-nums">{formatINR(inv.total)}</td>
-                <td className={`px-3 py-3 text-right tabular-nums ${balance(inv) > 0 ? "text-warning font-medium" : "text-muted"}`}>
-                  {balance(inv) > 0 ? formatINR(balance(inv)) : "—"}
+              <tr key={inv.id} onClick={() => openInvoice(inv)} className="cursor-pointer hover:bg-paper/70">
+                <td className="px-4 py-2.5 text-ink font-medium">{inv.patient_name || "Unknown patient"}</td>
+                <td className="px-3 py-2.5 text-muted tabular-nums text-[13px] whitespace-nowrap">{inv.invoice_number}</td>
+                <td className="px-3 py-2.5 text-muted text-[13px] whitespace-nowrap">{formatDate(inv.created_at)}</td>
+                <td className="px-3 py-2.5 text-right tabular-nums text-ink">{formatINR(inv.total)}</td>
+                <td className={`px-3 py-2.5 text-right tabular-nums ${balance(inv) > 0 ? "text-warning font-medium" : "text-faint"}`}>
+                  {balance(inv) > 0 ? formatINR(balance(inv)) : "\u2013"}
                 </td>
-                <td className="px-5 py-3"><StatusBadge status={inv.status} /></td>
+                <td className="px-4 py-2.5"><StatusBadge status={inv.status} /></td>
               </tr>
             ))}
           </tbody>
@@ -346,11 +341,11 @@ function BillingInner() {
         title={selected?.invoice_number || "Invoice"}
         footer={selected && (
           <>
-            <Button variant="outline" className="flex-1" onClick={() => printInvoice(selected)}>Print</Button>
+            <Button variant="outline" className="flex-1" onClick={() => printInvoice(selected)}><Printer size={15} /> Print</Button>
             {selected.patient_phone && (
               <Button asChild variant="outline" className="flex-1">
                 <a href={`https://wa.me/${phoneForLinks(selected.patient_phone)}?text=${encodeURIComponent(receiptText(selected))}`} target="_blank" rel="noreferrer">
-                  WhatsApp
+                  <MessageCircle size={15} /> Send receipt
                 </a>
               </Button>
             )}
@@ -361,8 +356,8 @@ function BillingInner() {
           <div className="space-y-6">
             <div className="flex items-start justify-between gap-3">
               <div>
-                <Link href={`/patients/${selected.patient_id}`} className="font-semibold text-ink hover:text-clinical">
-                  {selected.patient_name || "Patient"} →
+                <Link href={`/patients/${selected.patient_id}`} className="font-semibold text-ink hover:underline underline-offset-2">
+                  {selected.patient_name || "Patient"}
                 </Link>
                 <p className="text-xs text-muted">{formatDate(selected.created_at)}{selected.patient_phone ? ` · ${selected.patient_phone}` : ""}</p>
               </div>
@@ -386,12 +381,12 @@ function BillingInner() {
               </table>
               <dl className="mt-3 space-y-1 text-sm">
                 {selected.tax_total > 0 && <div className="flex justify-between text-muted"><dt>GST</dt><dd className="tabular-nums">{formatINR(selected.tax_total, { paise: true })}</dd></div>}
-                {selected.discount > 0 && <div className="flex justify-between text-muted"><dt>Discount</dt><dd className="tabular-nums">− {formatINR(selected.discount, { paise: true })}</dd></div>}
+                {selected.discount > 0 && <div className="flex justify-between text-muted"><dt>Discount</dt><dd className="tabular-nums">−{formatINR(selected.discount, { paise: true })}</dd></div>}
                 <div className="flex justify-between font-semibold text-ink border-t border-line pt-2"><dt>Total</dt><dd className="tabular-nums">{formatINR(selected.total, { paise: true })}</dd></div>
                 <div className="flex justify-between text-muted"><dt>Paid</dt><dd className="tabular-nums">{formatINR(selected.amount_paid, { paise: true })}</dd></div>
                 <div className={`flex justify-between font-semibold ${balance(selected) > 0 ? "text-warning" : "text-success"}`}>
                   <dt>{balance(selected) > 0 ? "Balance due" : "Fully paid"}</dt>
-                  <dd className="tabular-nums">{balance(selected) > 0 ? formatINR(balance(selected), { paise: true }) : "✓"}</dd>
+                  <dd className="tabular-nums">{balance(selected) > 0 ? formatINR(balance(selected), { paise: true }) : ""}</dd>
                 </div>
               </dl>
               {selected.notes && <p className="mt-3 text-xs text-muted whitespace-pre-wrap">{selected.notes}</p>}
@@ -407,7 +402,7 @@ function BillingInner() {
                         {formatINR(p.amount, { paise: true })} <span className="text-muted">· {PAYMENT_METHODS[p.method] || p.method}{p.reference ? ` · ${p.reference}` : ""} · {formatDate(p.paid_at)}</span>
                       </span>
                       {me?.role === "admin" && (
-                        <button onClick={() => voidPayment(p)} className="text-xs text-muted hover:text-danger">Remove</button>
+                        <button onClick={() => voidPayment(p)} className="text-[13px] text-muted hover:text-danger">Remove</button>
                       )}
                     </li>
                   ))}
@@ -416,7 +411,7 @@ function BillingInner() {
             )}
 
             {canBill && balance(selected) > 0 && (
-              <form onSubmit={recordPayment} className="border border-line rounded-lg p-4 space-y-3 bg-paper">
+              <form onSubmit={recordPayment} className="border border-line rounded-lg p-4 space-y-3 bg-paper/60">
                 <p className="text-sm font-medium text-ink">Record a payment</p>
                 <MethodPicker value={payMethod} onChange={setPayMethod} />
                 <div className="flex gap-2">
@@ -471,14 +466,14 @@ function BillingInner() {
                     className="border border-line rounded-md px-2 py-2 text-sm bg-surface text-ink" />
                   <button type="button" aria-label="Remove line" disabled={lines.length === 1}
                     onClick={() => setLines((prev) => prev.filter((_, idx) => idx !== i))}
-                    className="text-muted hover:text-danger disabled:opacity-30">✕</button>
+                    className="h-8 w-6 inline-flex items-center justify-center text-faint hover:text-danger disabled:opacity-30"><X size={15} /></button>
                 </div>
               ))}
             </div>
-            <button type="button" onClick={() => setLines((p) => [...p, { ...EMPTY_LINE }])} className="text-sm text-clinical hover:underline mt-2">
-              + Add another line
+            <button type="button" onClick={() => setLines((p) => [...p, { ...EMPTY_LINE }])} className="text-[13px] font-medium text-clinical hover:underline mt-2">
+              Add another line
             </button>
-            <p className="text-[11px] text-muted mt-1">Most dental treatment is GST-exempt — leave GST at 0 unless the item is taxable.</p>
+            <p className="text-xs text-muted mt-1">Most dental treatment is GST-exempt. Leave GST at 0 unless the item is taxable.</p>
           </div>
 
           <div className="grid sm:grid-cols-2 gap-4">
@@ -498,12 +493,12 @@ function BillingInner() {
           <dl className="border-t border-line pt-3 space-y-1 text-sm">
             <div className="flex justify-between text-muted"><dt>Subtotal</dt><dd className="tabular-nums">{formatINR(totals.subtotal, { paise: true })}</dd></div>
             {totals.tax > 0 && <div className="flex justify-between text-muted"><dt>GST</dt><dd className="tabular-nums">{formatINR(totals.tax, { paise: true })}</dd></div>}
-            {Number(discount) > 0 && <div className="flex justify-between text-muted"><dt>Discount</dt><dd className="tabular-nums">− {formatINR(Number(discount), { paise: true })}</dd></div>}
+            {Number(discount) > 0 && <div className="flex justify-between text-muted"><dt>Discount</dt><dd className="tabular-nums">−{formatINR(Number(discount), { paise: true })}</dd></div>}
             <div className="flex justify-between text-lg font-semibold text-ink"><dt>Total</dt><dd className="tabular-nums">{formatINR(totals.total, { paise: true })}</dd></div>
           </dl>
 
           {totals.total > 0 && (
-            <div className="border border-line rounded-lg p-4 space-y-3 bg-paper">
+            <div className="border border-line rounded-lg p-4 space-y-3 bg-paper/60">
               <label className="flex items-center gap-2 text-sm text-ink font-medium">
                 <input type="checkbox" checked={collectNow} onChange={(e) => setCollectNow(e.target.checked)} />
                 Collect payment now

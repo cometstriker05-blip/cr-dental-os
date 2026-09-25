@@ -102,7 +102,7 @@ function ScanTab() {
 
       <div className="border border-line rounded-xl bg-surface p-5">
         <h3 className="text-sm font-medium text-ink mb-3">2. Review before saving</h3>
-        {!extracted && <p className="text-sm text-muted">Extracted fields will appear here for you to check — nothing is saved automatically.</p>}
+        {!extracted && <p className="text-sm text-muted">The details we read will appear here for you to check. Nothing is saved until you confirm.</p>}
         {extracted && (
           <div className="space-y-3">
             {extracted.extraction_notes && (
@@ -212,7 +212,6 @@ export default function ImportPatientsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Patients"
         title="Import old records"
         description={AI_ENABLED
           ? "Digitise paper case sheets from a photo, or bring in a spreadsheet of existing patients."

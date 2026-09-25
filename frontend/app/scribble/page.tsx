@@ -196,9 +196,8 @@ export default function ScribblePage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Front desk"
         title="Handwritten diary"
-        description="Write a walk-in the way you would in the paper diary — pause, and the patient is added automatically."
+        description="Write a walk-in the way you would in the paper diary. Pause, and the patient is added."
         actions={
           <>
             <Button variant="outline" onClick={() => canvasRef.current?.undo()}><Undo2 size={16} /> Undo stroke</Button>
@@ -216,7 +215,7 @@ export default function ScribblePage() {
           <div className="relative border border-line rounded-xl bg-white shadow-card overflow-hidden">
             {/* Guide labels for the four bands the offline reader crops
                 independently. Purely visual — not part of the exported image. */}
-            <div className="absolute inset-0 pointer-events-none z-10 flex flex-col text-xs font-mediumr text-muted/70">
+            <div className="absolute inset-0 pointer-events-none z-10 flex flex-col text-xs font-medium text-muted/70">
               <div className="flex-1 border-b border-dashed border-line/70 flex items-start p-1.5">Name</div>
               <div className="flex-1 border-b border-dashed border-line/70 flex items-start p-1.5">Phone (digits only)</div>
               <div className="flex-1 border-b border-dashed border-line/70 flex items-start p-1.5">Age &amp; sex, e.g. 32y M</div>
@@ -252,7 +251,7 @@ export default function ScribblePage() {
                 <input value={review.full_name ?? ""} onChange={(e) => setReview({ ...review, full_name: e.target.value })} placeholder="Full name *" className="w-full min-w-0 border border-line rounded-md px-3 py-2 text-sm bg-surface" />
                 <input inputMode="tel" value={review.phone ?? ""} onChange={(e) => setReview({ ...review, phone: e.target.value })} placeholder="Phone *" className={`w-full min-w-0 border rounded-md px-3 py-2 text-sm bg-surface ${phoneValid(review.phone) ? "border-line" : "border-danger"}`} />
                 {!phoneValid(review.phone) && cleanPhone(review.phone).length > 0 && (
-                  <p className="text-xs text-danger">Phone should be 10 digits starting 6–9 — please confirm.</p>
+                  <p className="text-xs text-danger">Phone should be 10 digits starting with 6 to 9. Please check.</p>
                 )}
                 <div className="grid grid-cols-2 gap-2">
                   <select value={review.gender ?? ""} onChange={(e) => setReview({ ...review, gender: e.target.value })} className="w-full min-w-0 border border-line rounded-md px-2 py-2 text-sm bg-surface">

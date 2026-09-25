@@ -47,8 +47,8 @@ export default function VoiceCallsPage() {
 
   const DemoTag = ({ className = "" }: { className?: string }) => (
     <span
-      className={`text-xs font-semiboldr px-1.5 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 ${className}`}
-      title="Simulated call — no phone was actually dialled"
+      className={`text-xs font-semibold px-1.5 py-0.5 rounded bg-accent/15 text-accent border border-accent/30 ${className}`}
+      title="Simulated call. No phone was dialled"
     >
       Demo
     </span>
@@ -70,7 +70,7 @@ export default function VoiceCallsPage() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [filters.purpose, filters.status]);
 
-  const patientName = (call: any) => call?.patient_name || "—";
+  const patientName = (call: any) => call?.patient_name || "Unknown patient";
 
   async function placeCall(e: React.FormEvent) {
     e.preventDefault();
@@ -82,7 +82,7 @@ export default function VoiceCallsPage() {
       if (call.status === "failed") {
         toast(call.error || "Call could not be placed", "error");
       } else if (callForm.simulate) {
-        toast("Demo call logged — no phone was dialled", "success");
+        toast("Demo call logged. No phone was dialled", "success");
       } else {
         toast("AI call is dialing…", "success");
       }
@@ -100,9 +100,8 @@ export default function VoiceCallsPage() {
   return (
     <div>
       <PageHeader
-        eyebrow="Front desk"
         title="AI calls"
-        description="Reminders, follow-ups and recalls placed by the AI receptionist — with transcripts."
+        description="Reminders, follow-ups and recalls placed by the AI receptionist, with transcripts."
         actions={<Button onClick={() => setShowPlace(true)}><PhoneCall size={16} /> Place a call</Button>}
       />
 
@@ -166,9 +165,9 @@ export default function VoiceCallsPage() {
           <div className="space-y-4 text-sm">
             {isDemo(selected) && (
               <div className="border border-accent/30 bg-accent/10 rounded-md px-3 py-2.5">
-                <p className="text-accent text-xs font-semiboldr mb-0.5">Demo call</p>
+                <p className="text-accent text-xs font-semibold mb-0.5">Demo call</p>
                 <p className="text-ink text-xs">
-                  Simulated for demonstration — no phone was dialled and the patient was not
+                  Simulated for demonstration. No phone was dialled and the patient was not
                   contacted. The transcript below is scripted, not a real conversation.
                 </p>
               </div>
@@ -245,7 +244,7 @@ export default function VoiceCallsPage() {
             />
             <span>
               <span className="text-ink font-medium">Demo mode</span>
-              <span className="block text-xs text-muted">Simulate the call with a realistic transcript — no Vapi telephony needed. Uncheck to place a real call (requires Vapi configured in Settings).</span>
+              <span className="block text-xs text-muted">Simulate the call with a realistic transcript. No phone line needed. Uncheck to place a real call (requires Vapi configured in Settings).</span>
             </span>
           </label>
           <Button type="submit" className="w-full" disabled={!callPatient || placing}>
