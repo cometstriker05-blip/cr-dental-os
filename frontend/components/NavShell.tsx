@@ -26,7 +26,7 @@ const NAV: { label?: string; items: NavItem[] }[] = [
   {
     label: "Daily",
     items: [
-      { href: "/appointments", label: "Reservations", icon: CalendarDays },
+      { href: "/appointments", label: "Appointments", icon: CalendarDays },
       { href: "/patients", label: "Patients", icon: Users },
       { href: "/billing", label: "Billing", icon: ReceiptIndianRupee },
       { href: "/lab", label: "Lab work", icon: FlaskConical },

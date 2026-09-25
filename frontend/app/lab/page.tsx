@@ -119,7 +119,7 @@ export default function LabPage() {
                 </p>
                 {c.notes && <p className="text-xs text-muted mt-0.5">{c.notes}</p>}
               </div>
-              <div className="text-xs text-right w-32">
+              <div className="text-xs text-right w-44 whitespace-nowrap">
                 {c.status === "delivered" ? (
                   <span className="text-success">Delivered {formatDate(c.delivered_at)}</span>
                 ) : c.expected_delivery ? (

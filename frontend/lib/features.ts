@@ -55,7 +55,7 @@ export const FEATURES: Feature[] = [
   },
   // Front desk
   {
-    title: "Reservations",
+    title: "Appointments",
     href: "/appointments",
     category: "frontdesk",
     icon: "📅",

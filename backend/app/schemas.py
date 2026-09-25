@@ -680,6 +680,7 @@ class LeaveRequestOut(BaseModel):
     model_config = ConfigDict(from_attributes=True)
     id: str
     user_id: str
+    user_name: Optional[str] = None
     start_date: date
     end_date: date
     reason: Optional[str] = None

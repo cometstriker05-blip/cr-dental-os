@@ -63,3 +63,25 @@ def test_stock_use_and_add(client, db, admin_headers):
     client.post("/api/inventory/movements", headers=admin_headers, json={"item_id": item.id, "movement_type": "receive", "quantity": 10})
     items = client.get("/api/inventory/items", headers=admin_headers).json()
     assert items[0]["quantity_on_hand"] == 11
+
+
+def test_attendance_roster_and_correction(client, db, admin_headers, doctor, receptionist):
+    from app.clock import clinic_today
+    today = clinic_today().isoformat()
+    desk = login(client, receptionist.email)
+    assert client.post("/api/hr/attendance", headers=desk, json={"user_id": doctor.id, "date": today, "status": "present"}).status_code == 200
+    # Correcting the same day updates instead of failing
+    assert client.post("/api/hr/attendance", headers=desk, json={"user_id": doctor.id, "date": today, "status": "half_day"}).status_code == 200
+    roster = client.get("/api/hr/roster", headers=desk).json()
+    row = next(r for r in roster["staff"] if r["user_id"] == doctor.id)
+    assert row["status"] == "half_day" and row["month"]["half_day"] == 1
+
+
+def test_leave_requests(client, doctor, admin_headers):
+    headers = login(client, doctor.email)
+    bad = client.post("/api/hr/leave", headers=headers, json={"start_date": "2026-10-10", "end_date": "2026-10-01"})
+    assert bad.status_code == 400
+    ok = client.post("/api/hr/leave", headers=headers, json={"start_date": "2026-10-01", "end_date": "2026-10-03", "reason": "Family function"})
+    assert ok.json()["user_name"] == "Dr. Test"
+    approved = client.patch(f"/api/hr/leave/{ok.json()['id']}?status_value=approved", headers=admin_headers)
+    assert approved.json()["status"] == "approved"

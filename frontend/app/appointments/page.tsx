@@ -198,7 +198,7 @@ function AppointmentsInner() {
     <div>
       <PageHeader
         eyebrow={view === "day" ? dayLabel(day) : "Week view"}
-        title="Reservations"
+        title="Appointments"
         description={view === "day"
           ? day.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
           : `Week of ${formatDate(rangeStart)}`}

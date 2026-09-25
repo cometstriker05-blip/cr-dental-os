@@ -1,5 +1,11 @@
 "use client";
 
+import { Building2, Plus } from "lucide-react";
+import PageHeader from "@/components/PageHeader";
+import StatCard from "@/components/StatCard";
+import EmptyState from "@/components/EmptyState";
+import { Button } from "@/components/ui/button";
+
 import { useEffect, useMemo, useState } from "react";
 import { api } from "@/lib/api";
 import Modal from "@/components/Modal";
@@ -162,18 +168,12 @@ export default function BranchesPage() {
 
   return (
     <div>
-      <div className="flex items-start justify-between mb-6 gap-4 flex-wrap">
-        <div>
-          <h2 className="text-4xl md:text-5xl font-serif font-semibold text-ink tracking-tight leading-[1.05]">Branches</h2>
-          <p className="text-sm text-muted mt-2">Manage your clinic locations, capacity and performance.</p>
-        </div>
-        <button
-          onClick={openCreate}
-          className="btn-glow bg-primary text-white text-sm font-semibold px-4 py-2.5 rounded-lg shadow-card hover:bg-primaryDark hover:shadow-lg hover:-translate-y-px transition-all duration-150"
-        >
-          + New branch
-        </button>
-      </div>
+      <PageHeader
+        eyebrow="Admin"
+        title="Branches"
+        description="Your clinic locations, chairs and how each one is doing."
+        actions={<Button onClick={openCreate}><Plus size={16} /> Branch</Button>}
+      />
 
       {/* Overview KPIs */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-3 mb-6">
@@ -181,10 +181,10 @@ export default function BranchesPage() {
           Array.from({ length: 4 }).map((_, i) => <Skeleton key={i} className="h-16 rounded-xl" />)
         ) : (
           <>
-            <KpiTile label="Active branches" value={`${overview.active_branches}/${overview.total_branches}`} tone="primary" />
-            <KpiTile label="Patients assigned" value={String(overview.assigned_patients)} tone="clinical" />
-            <KpiTile label="Total chairs" value={String(overview.total_chairs)} tone="accent" />
-            <KpiTile label="Unassigned patients" value={String(overview.unassigned_patients)} tone="warning" />
+            <StatCard label="Active branches" value={`${overview.active_branches}/${overview.total_branches}`} tone="clinical" />
+            <StatCard label="Patients assigned" value={String(overview.assigned_patients)} tone="success" />
+            <StatCard label="Chairs" value={String(overview.total_chairs)} tone="accent" />
+            <StatCard label="Not yet assigned" value={String(overview.unassigned_patients)} sub="Patients without a branch" tone="warning" />
           </>
         )}
       </div>
@@ -209,7 +209,7 @@ export default function BranchesPage() {
             type="checkbox"
             checked={showInactive}
             onChange={(e) => setShowInactive(e.target.checked)}
-            className="accent-primary"
+            className="accent-clinical"
           />
           Show inactive
         </label>
@@ -223,11 +223,11 @@ export default function BranchesPage() {
           {Array.from({ length: 2 }).map((_, i) => <Skeleton key={i} className="h-52 rounded-xl" />)}
         </div>
       ) : filtered.length === 0 ? (
-        <div className="border border-dashed border-line rounded-xl bg-surface px-6 py-14 text-center">
-          <p className="text-4xl mb-2">🏥</p>
-          <p className="text-sm text-ink font-medium">{search ? "No branches match your search." : "No branches yet."}</p>
-          <p className="text-xs text-muted mt-1 mb-4">Add your first clinic location to start tracking capacity and revenue per site.</p>
-          <button onClick={openCreate} className="text-sm text-clinical hover:underline">+ New branch</button>
+        <div className="border border-line rounded-xl bg-surface">
+          <EmptyState icon={Building2} title={search ? "No branches match your search" : "No branches yet"}
+            action={!search && <Button size="sm" onClick={openCreate}><Plus size={15} /> Add Alapakkam, Nolambur…</Button>}>
+            Add each clinic location to track its chairs, patients and revenue separately.
+          </EmptyState>
         </div>
       ) : (
         <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
@@ -257,7 +257,7 @@ export default function BranchesPage() {
                     </span>
                   </div>
                   <p className="text-xs text-muted truncate mt-0.5">{b.address || "No address on file"}</p>
-                  {b.phone && <p className="text-xs text-muted">📞 {b.phone}</p>}
+                  {b.phone && <p className="text-xs text-muted">{b.phone}</p>}
                 </div>
               </div>
 

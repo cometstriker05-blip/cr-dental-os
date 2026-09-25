@@ -18,7 +18,7 @@ type Cmd = {
 
 const NAV: { label: string; href: string; group: string; adminOnly?: boolean }[] = [
   { label: "Dashboard", href: "/", group: "Navigate" },
-  { label: "Reservations", href: "/appointments", group: "Navigate" },
+  { label: "Appointments", href: "/appointments", group: "Navigate" },
   { label: "New appointment", href: "/appointments?new=1", group: "Create" },
   { label: "Patients", href: "/patients", group: "Navigate" },
   { label: "New patient", href: "/patients?new=1", group: "Create" },

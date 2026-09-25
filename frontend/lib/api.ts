@@ -338,6 +338,7 @@ export const api = {
     return request<any[]>(`/hr/attendance${qs}`);
   },
   recordAttendance: (data: any) => request<any>("/hr/attendance", { method: "POST", body: JSON.stringify(data) }),
+  attendanceRoster: (day?: string) => request<any>(`/hr/roster${day ? `?day=${day}` : ""}`),
   listLeave: () => request<any[]>("/hr/leave"),
   requestLeave: (data: any) => request<any>("/hr/leave", { method: "POST", body: JSON.stringify(data) }),
   reviewLeave: (id: string, status: string) =>
