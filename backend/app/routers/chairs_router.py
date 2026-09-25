@@ -35,7 +35,6 @@ def create_chair(
     chair = models.Chair(**payload.model_dump())
     db.add(chair)
     db.commit()
-    db.refresh(chair)
     return chair
 
 

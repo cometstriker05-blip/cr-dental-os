@@ -70,10 +70,10 @@ def create_appointment(
 
     appt = models.Appointment(**payload.model_dump())
     db.add(appt)
-    db.commit()
-    db.refresh(appt)
+    db.flush()  # assigns defaults (id, status) before the reminders reference it
     _schedule_reminder_calls(db, appt)
-    return _with_names(db, [appt])[0]
+    db.commit()  # appointment + its reminder calls land together
+    return _with_names(db, [appt], patients={patient.id: patient}, doctors={doctor.id: doctor.name})[0]
 
 
 def _schedule_reminder_calls(db: Session, appt: "models.Appointment") -> None:
@@ -94,24 +94,25 @@ def _schedule_reminder_calls(db: Session, appt: "models.Appointment") -> None:
                 run_at=run_at,
                 status=models.CallScheduleStatus.PENDING,
             ))
-    db.commit()
 
 
 def _cancel_pending_schedules(db: Session, appointment_id: str) -> None:
     db.query(models.CallSchedule).filter(
         models.CallSchedule.appointment_id == appointment_id,
         models.CallSchedule.status == models.CallScheduleStatus.PENDING,
-    ).update({"status": models.CallScheduleStatus.CANCELLED})
-    db.commit()
+    ).update({"status": models.CallScheduleStatus.CANCELLED}, synchronize_session=False)
 
 
-def _with_names(db: Session, appts: List[models.Appointment]) -> List[schemas.AppointmentDetailOut]:
-    patients = {
-        p.id: p for p in db.query(models.Patient).filter(models.Patient.id.in_({a.patient_id for a in appts}))
-    } if appts else {}
-    doctors = {
-        u.id: u.name for u in db.query(models.User).filter(models.User.id.in_({a.doctor_id for a in appts}))
-    } if appts else {}
+def _with_names(db: Session, appts: List[models.Appointment], patients=None, doctors=None) -> List[schemas.AppointmentDetailOut]:
+    """Attach patient/doctor names. Callers that already hold the rows pass them in to skip the lookups."""
+    if patients is None:
+        patients = {
+            p.id: p for p in db.query(models.Patient).filter(models.Patient.id.in_({a.patient_id for a in appts}))
+        } if appts else {}
+    if doctors is None:
+        doctors = {
+            u.id: u.name for u in db.query(models.User.id, models.User.name).filter(models.User.id.in_({a.doctor_id for a in appts}))
+        } if appts else {}
     out = []
     for a in appts:
         p = patients.get(a.patient_id)
@@ -199,9 +200,6 @@ def update_appointment(
     for field, value in data.items():
         setattr(appt, field, value)
 
-    db.commit()
-    db.refresh(appt)
-
     if time_changed:
         _cancel_pending_schedules(db, appt.id)
         _schedule_reminder_calls(db, appt)
@@ -213,9 +211,9 @@ def update_appointment(
             run_at=clinic_now() + timedelta(days=1),
             status=models.CallScheduleStatus.PENDING,
         ))
-        db.commit()
     if new_status in (models.AppointmentStatus.CANCELLED, models.AppointmentStatus.NO_SHOW):
         _cancel_pending_schedules(db, appt.id)
+    db.commit()  # one round trip for the change and its reminder bookkeeping
 
     return _with_names(db, [appt])[0]
 
@@ -232,6 +230,6 @@ def cancel_appointment(
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     appt.status = models.AppointmentStatus.CANCELLED
-    db.commit()
     _cancel_pending_schedules(db, appointment_id)
+    db.commit()
     return {"ok": True}

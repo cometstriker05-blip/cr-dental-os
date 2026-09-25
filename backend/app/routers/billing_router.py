@@ -73,10 +73,11 @@ def _recalc_invoice(invoice: models.Invoice):
         invoice.status = models.InvoiceStatus.PARTIALLY_PAID
 
 
-def _out(db: Session, invoices: List[models.Invoice]) -> List[schemas.InvoiceOut]:
-    patients = {
-        p.id: p for p in db.query(models.Patient).filter(models.Patient.id.in_({i.patient_id for i in invoices}))
-    } if invoices else {}
+def _out(db: Session, invoices: List[models.Invoice], patients=None) -> List[schemas.InvoiceOut]:
+    if patients is None:
+        patients = {
+            p.id: p for p in db.query(models.Patient).filter(models.Patient.id.in_({i.patient_id for i in invoices}))
+        } if invoices else {}
     out = []
     for inv in invoices:
         p = patients.get(inv.patient_id)
@@ -93,9 +94,8 @@ def _add_payment(db: Session, invoice: models.Invoice, payload: schemas.PaymentC
         raise HTTPException(status_code=400, detail="This invoice is already fully paid")
     if payload.amount > remaining + 0.01:
         raise HTTPException(status_code=400, detail=f"Payment is more than the balance due (₹{remaining:,.2f})")
-    db.add(models.Payment(invoice_id=invoice.id, recorded_by=user.id, **payload.model_dump()))
-    db.flush()
-    db.refresh(invoice)
+    # Appending to the loaded collection keeps the totals in memory — no reload round trip.
+    invoice.payments.append(models.Payment(recorded_by=user.id, **payload.model_dump()))
     _recalc_invoice(invoice)
 
 
@@ -139,8 +139,7 @@ def create_invoice(
     if payload.payment:
         _add_payment(db, invoice, payload.payment, current_user)
     db.commit()
-    db.refresh(invoice)
-    return _out(db, [invoice])[0]
+    return _out(db, [invoice], patients={patient.id: patient})[0]
 
 
 @router.get("/invoices", response_model=List[schemas.InvoiceOut])
@@ -240,7 +239,6 @@ def add_payment(
         raise HTTPException(status_code=404, detail="Invoice not found")
     _add_payment(db, invoice, payload, current_user)
     db.commit()
-    db.refresh(invoice)
     return _out(db, [invoice])[0]
 
 
@@ -256,12 +254,10 @@ def void_payment(
     if not payment:
         raise HTTPException(status_code=404, detail="Payment not found")
     invoice = payment.invoice
+    invoice.payments.remove(payment)
     db.delete(payment)
-    db.flush()
-    db.refresh(invoice)
     _recalc_invoice(invoice)
     db.commit()
-    db.refresh(invoice)
     return _out(db, [invoice])[0]
 
 

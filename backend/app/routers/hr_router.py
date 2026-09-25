@@ -34,7 +34,6 @@ def record_attendance(
         record = models.Attendance(**payload.model_dump())
         db.add(record)
     db.commit()
-    db.refresh(record)
     return record
 
 
@@ -106,7 +105,6 @@ def request_leave(
     leave = models.LeaveRequest(**payload.model_dump(), user_id=current_user.id)
     db.add(leave)
     db.commit()
-    db.refresh(leave)
     return _leave_out(db, [leave])[0]
 
 
@@ -140,7 +138,6 @@ def review_leave(
     leave.status = status_value
     leave.reviewed_by = current_user.id
     db.commit()
-    db.refresh(leave)
     return _leave_out(db, [leave])[0]
 
 
@@ -164,7 +161,6 @@ def create_shift(
     shift = models.ShiftAssignment(**payload.model_dump())
     db.add(shift)
     db.commit()
-    db.refresh(shift)
     return shift
 
 

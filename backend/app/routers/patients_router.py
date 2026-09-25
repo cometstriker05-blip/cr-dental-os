@@ -34,7 +34,6 @@ def create_patient(
     patient = models.Patient(**data)
     db.add(patient)
     db.commit()
-    db.refresh(patient)
     return patient
 
 
@@ -120,7 +119,6 @@ def update_patient(
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(patient, field, value)
     db.commit()
-    db.refresh(patient)
     return patient
 
 

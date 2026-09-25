@@ -7,10 +7,24 @@ function getToken(): string | null {
 
 export function setToken(token: string) {
   localStorage.setItem("dental_os_token", token);
+  meCache = null;
 }
 
 export function clearToken() {
   localStorage.removeItem("dental_os_token");
+  meCache = null;
+}
+
+// The signed-in user is asked for by the shell, the page and several widgets on
+// every screen. Share one request per token for a minute instead of repeating it.
+let meCache: { token: string | null; at: number; promise: Promise<any> } | null = null;
+function cachedMe() {
+  const token = getToken();
+  if (meCache && meCache.token === token && Date.now() - meCache.at < 60_000) return meCache.promise;
+  const promise = request<any>("/auth/me");
+  meCache = { token, at: Date.now(), promise };
+  promise.catch(() => { if (meCache?.promise === promise) meCache = null; });
+  return promise;
 }
 
 // The API runs as a Python serverless function, so a first request after idle
@@ -144,9 +158,9 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
-  me: () => request<any>("/auth/me"),
+  me: () => cachedMe(),
   updateMe: (data: Record<string, string | undefined>) =>
-    request<any>("/auth/me", { method: "PATCH", body: JSON.stringify(data) }),
+    request<any>("/auth/me", { method: "PATCH", body: JSON.stringify(data) }).then((u) => { meCache = null; return u; }),
   changePassword: (current_password: string, new_password: string) =>
     request<{ access_token: string; user: any }>("/auth/change-password", {
       method: "POST",

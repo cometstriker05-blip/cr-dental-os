@@ -85,3 +85,36 @@ def test_leave_requests(client, doctor, admin_headers):
     assert ok.json()["user_name"] == "Dr. Test"
     approved = client.patch(f"/api/hr/leave/{ok.json()['id']}?status_value=approved", headers=admin_headers)
     assert approved.json()["status"] == "approved"
+
+
+def test_referral_registers_the_referred_person(client, admin_headers, patient):
+    ref = client.post("/api/crm/referrals", headers=admin_headers, json={
+        "referring_patient_id": patient.id, "referred_name": "Anand", "referred_phone": "+91 90000 00001",
+    }).json()
+    row = client.post(f"/api/crm/referrals/{ref['id']}/convert", headers=admin_headers).json()
+    assert row["converted"] is True
+    new = client.get(f"/api/patients/{row['converted_patient_id']}", headers=admin_headers).json()
+    assert (new["full_name"], new["phone"]) == ("Anand", "9000000001")
+    # A referral without a phone can't be registered blind.
+    bare = client.post("/api/crm/referrals", headers=admin_headers, json={"referred_name": "No phone"}).json()
+    assert client.post(f"/api/crm/referrals/{bare['id']}/convert", headers=admin_headers).status_code == 400
+
+
+def test_chart_rejects_impossible_teeth(client, admin_headers, patient):
+    ok = client.post("/api/dental-chart", headers=admin_headers, json={"patient_id": patient.id, "tooth_number": 48, "condition": "caries"})
+    assert ok.status_code == 200
+    for bad in (19, 49, 10, 56, 91):
+        r = client.post("/api/dental-chart", headers=admin_headers, json={"patient_id": patient.id, "tooth_number": bad, "condition": "caries"})
+        assert r.status_code == 422, bad
+    assert client.post("/api/dental-chart", headers=admin_headers, json={"patient_id": patient.id, "tooth_number": 85, "condition": "caries"}).status_code == 200
+
+
+def test_accepting_a_plan_makes_it_billable(client, admin_headers, patient):
+    plan = client.post("/api/treatment-plans", headers=admin_headers, json={
+        "patient_id": patient.id, "title": "RCT + crown",
+        "items": [{"description": "RCT 36", "tooth_number": 36, "cost": 6500}, {"description": "Crown 36", "cost": 8000}],
+    }).json()
+    client.patch(f"/api/treatment-plans/{plan['id']}", headers=admin_headers, json={"status": "accepted"})
+    inv = client.post(f"/api/treatment-plans/{plan['id']}/convert-to-invoice", headers=admin_headers)
+    assert inv.status_code == 200, inv.text
+    assert inv.json()["total"] == 14500

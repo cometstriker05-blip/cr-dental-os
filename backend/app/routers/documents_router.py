@@ -55,7 +55,6 @@ async def upload_document(
     )
     db.add(doc)
     db.commit()
-    db.refresh(doc)
     return _with_url(doc)
 
 

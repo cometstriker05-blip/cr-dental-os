@@ -23,7 +23,6 @@ def add_chart_entry(
     entry = models.DentalChartEntry(**payload.model_dump(), recorded_by=current_user.id)
     db.add(entry)
     db.commit()
-    db.refresh(entry)
     return entry
 
 

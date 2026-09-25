@@ -23,7 +23,6 @@ def create_note(
     note = models.ClinicalNote(**payload.model_dump(), doctor_id=current_user.id)
     db.add(note)
     db.commit()
-    db.refresh(note)
     return note
 
 

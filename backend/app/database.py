@@ -36,7 +36,9 @@ pool_kwargs = {"poolclass": NullPool} if mode == "null" or url.startswith("sqlit
 }
 
 engine = create_engine(url, pool_pre_ping=True, connect_args=connect_args, **pool_kwargs)
-SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
+# Objects stay loaded after commit: routes return what they just wrote, and the
+# default (expire + reload) cost an extra database round trip per save.
+SessionLocal = sessionmaker(autocommit=False, autoflush=False, expire_on_commit=False, bind=engine)
 Base = declarative_base()
 
 # Reads don't need BEGIN/COMMIT around them, and on a remote database those are

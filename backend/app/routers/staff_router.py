@@ -71,7 +71,6 @@ def update_staff(
     for key, value in data.items():
         setattr(user, key, value.strip() if isinstance(value, str) else value)
     db.commit()
-    db.refresh(user)
     return user
 
 
@@ -90,7 +89,6 @@ def admin_reset_password(
         raise HTTPException(status_code=400, detail=problem)
     set_password(user, payload.new_password, must_change=user.id != current_user.id)
     db.commit()
-    db.refresh(user)
     return user
 
 

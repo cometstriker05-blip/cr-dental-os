@@ -34,7 +34,6 @@ def add_to_waitlist(
     entry = models.WaitlistEntry(**payload.model_dump())
     db.add(entry)
     db.commit()
-    db.refresh(entry)
     return _out(db, [entry])[0]
 
 
@@ -64,5 +63,4 @@ def update_status(
         raise HTTPException(status_code=404, detail="Waitlist entry not found")
     entry.status = status_value
     db.commit()
-    db.refresh(entry)
     return _out(db, [entry])[0]

@@ -24,7 +24,6 @@ def get_profile(db: Session) -> models.ClinicProfile:
         profile = models.ClinicProfile(**DEFAULTS)
         db.add(profile)
         db.commit()
-        db.refresh(profile)
     return profile
 
 
@@ -49,5 +48,4 @@ def update_profile(
         profile.clinic_name = DEFAULTS["clinic_name"]
     profile.updated_by = current_user.id
     db.commit()
-    db.refresh(profile)
     return profile

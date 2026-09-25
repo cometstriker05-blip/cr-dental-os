@@ -36,7 +36,6 @@ def create_case(
     case = models.LabCase(**payload.model_dump())
     db.add(case)
     db.commit()
-    db.refresh(case)
     return _out(db, [case])[0]
 
 
@@ -74,5 +73,4 @@ def update_case(
         setattr(case, field, value)
 
     db.commit()
-    db.refresh(case)
     return _out(db, [case])[0]

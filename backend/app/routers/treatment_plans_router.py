@@ -37,7 +37,6 @@ def create_plan(
 
     db.add(plan)
     db.commit()
-    db.refresh(plan)
     return plan
 
 
@@ -80,8 +79,13 @@ def update_plan(
         raise HTTPException(status_code=404, detail="Treatment plan not found")
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(plan, field, value)
+    # The patient accepting the plan accepts everything still on the table —
+    # otherwise the plan can't be billed until each line is ticked by hand.
+    if payload.status == models.TreatmentPlanStatus.ACCEPTED:
+        for item in plan.items:
+            if item.status == models.TreatmentPlanItemStatus.PROPOSED:
+                item.status = models.TreatmentPlanItemStatus.ACCEPTED
     db.commit()
-    db.refresh(plan)
     return plan
 
 
@@ -97,7 +101,6 @@ def add_item(
         raise HTTPException(status_code=404, detail="Treatment plan not found")
     plan.items.append(models.TreatmentPlanItem(**payload.model_dump(exclude_none=True)))
     db.commit()
-    db.refresh(plan)
     return plan
 
 
@@ -114,7 +117,6 @@ def update_item(
     for field, value in payload.model_dump(exclude_unset=True).items():
         setattr(item, field, value)
     db.commit()
-    db.refresh(item)
     return item
 
 
@@ -179,5 +181,4 @@ def convert_to_invoice(
     plan.invoice_id = invoice.id
     plan.status = models.TreatmentPlanStatus.IN_PROGRESS
     db.commit()
-    db.refresh(invoice)
     return _out(db, [invoice])[0]

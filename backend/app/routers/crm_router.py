@@ -1,4 +1,4 @@
-from typing import List
+from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
 from sqlalchemy.orm import Session
@@ -37,7 +37,6 @@ def create_campaign(
         campaign.targets.append(models.RecallCampaignTarget(patient_id=pid))
     db.add(campaign)
     db.commit()
-    db.refresh(campaign)
     return _campaign_out(campaign)
 
 
@@ -64,7 +63,6 @@ def activate_campaign(
         raise HTTPException(status_code=404, detail="Campaign not found")
     campaign.status = models.RecallCampaignStatus.ACTIVE
     db.commit()
-    db.refresh(campaign)
     return _campaign_out(campaign)
 
 
@@ -78,7 +76,6 @@ def create_referral(
     referral = models.Referral(**payload.model_dump())
     db.add(referral)
     db.commit()
-    db.refresh(referral)
     return with_patient_names(db, [referral], schemas.ReferralOut, id_attr="referring_patient_id",
                               name_field="referring_patient_name")[0]
 
@@ -93,18 +90,31 @@ def list_referrals(db: Session = Depends(get_db), current_user: models.User = De
 @router.post("/referrals/{referral_id}/convert", response_model=schemas.ReferralOut)
 def convert_referral(
     referral_id: str,
-    patient_id: str,
+    patient_id: Optional[str] = None,
     db: Session = Depends(get_db),
     current_user: models.User = Depends(require_roles(*STAFF_ROLES)),
 ):
+    """Marks a referral as joined. Without a patient_id, links the existing patient
+    with the referred phone number, or registers them — one click at the desk."""
     referral = db.query(models.Referral).filter(models.Referral.id == referral_id).first()
     if not referral:
         raise HTTPException(status_code=404, detail="Referral not found")
-    patient = db.query(models.Patient).filter(models.Patient.id == patient_id).first()
-    if not patient:
-        raise HTTPException(status_code=404, detail="Patient not found")
+    if patient_id:
+        patient = db.query(models.Patient).filter(models.Patient.id == patient_id).first()
+        if not patient:
+            raise HTTPException(status_code=404, detail="Patient not found")
+    else:
+        phone = "".join(ch for ch in (referral.referred_phone or "") if ch.isdigit())[-10:]
+        if not phone:
+            raise HTTPException(status_code=400, detail="Add the referred person's phone number to register them")
+        patient = db.query(models.Patient).filter(models.Patient.phone == phone).first()
+        if not patient:
+            patient = models.Patient(full_name=referral.referred_name.strip(), phone=phone,
+                                     chief_complaint="Referred by a patient")
+            db.add(patient)
+            db.flush()
     referral.converted = True
-    referral.converted_patient_id = patient_id
+    referral.converted_patient_id = patient.id
     db.commit()
-    db.refresh(referral)
-    return referral
+    return with_patient_names(db, [referral], schemas.ReferralOut, id_attr="referring_patient_id",
+                              name_field="referring_patient_name")[0]

@@ -126,7 +126,6 @@ def set_invoice_total(
     inv.total = round(total, 2)
     _recalc_invoice(inv)
     db.commit()
-    db.refresh(inv)
     return {
         "invoice_number": inv.invoice_number,
         "total": f"{before} -> {inv.total}",

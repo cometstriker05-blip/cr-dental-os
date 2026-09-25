@@ -73,7 +73,6 @@ def _log_and_send(db: Session, patient_id: Optional[str], channel, recipient: st
         log.status = models.MessageStatus.FAILED
         log.error = str(e)
     db.commit()
-    db.refresh(log)
     return log
 
 

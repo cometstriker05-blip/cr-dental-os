@@ -74,7 +74,6 @@ def save_integration(
         db.add(record)
 
     db.commit()
-    db.refresh(record)
     return schemas.IntegrationConfigOut(
         provider=record.provider,
         is_active=record.is_active,
@@ -108,7 +107,6 @@ def toggle_integration(
         raise HTTPException(status_code=404, detail="Integration not configured")
     record.is_active = not record.is_active
     db.commit()
-    db.refresh(record)
     return schemas.IntegrationConfigOut(
         provider=record.provider,
         is_active=record.is_active,

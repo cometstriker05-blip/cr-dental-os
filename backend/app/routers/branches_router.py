@@ -69,7 +69,6 @@ def create_branch(
     if branch.is_headquarters:
         _unset_other_hq(db, branch.id)
     db.commit()
-    db.refresh(branch)
     return branch
 
 
@@ -140,7 +139,6 @@ def update_branch(
     if branch.is_headquarters:
         _unset_other_hq(db, branch.id)
     db.commit()
-    db.refresh(branch)
     return branch
 
 
@@ -157,7 +155,6 @@ def set_headquarters(
     db.flush()
     _unset_other_hq(db, branch.id)
     db.commit()
-    db.refresh(branch)
     return branch
 
 
@@ -172,5 +169,4 @@ def toggle_branch(
         raise HTTPException(status_code=404, detail="Branch not found")
     branch.is_active = not branch.is_active
     db.commit()
-    db.refresh(branch)
     return branch

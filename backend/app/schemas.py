@@ -1,6 +1,6 @@
 from datetime import datetime, date, timezone
 from typing import Annotated, Literal, Optional, List, Dict
-from pydantic import BaseModel, EmailStr, ConfigDict, Field, PlainSerializer
+from pydantic import AfterValidator, BaseModel, EmailStr, ConfigDict, Field, PlainSerializer
 
 # Audit timestamps are stored as naive UTC (see app/clock.py). Emitting them
 # with an explicit offset lets browsers show them in local time; without it,
@@ -225,9 +225,23 @@ class AppointmentDetailOut(AppointmentOut):
 
 
 # ---------- Dental Chart ----------
+def _fdi_tooth(n: Optional[int]) -> Optional[int]:
+    """FDI notation: quadrant 1-4 with teeth 1-8 (permanent), 5-8 with 1-5 (primary)."""
+    if n is None:
+        return n
+    q, t = divmod(n, 10)
+    if (1 <= q <= 4 and 1 <= t <= 8) or (5 <= q <= 8 and 1 <= t <= 5):
+        return n
+    raise ValueError(f"{n} isn't a valid FDI tooth number (e.g. 11-48, or 51-85 for primary teeth)")
+
+
+ToothNumber = Annotated[int, AfterValidator(_fdi_tooth)]
+OptionalToothNumber = Annotated[Optional[int], AfterValidator(_fdi_tooth)]
+
+
 class DentalChartEntryCreate(BaseModel):
     patient_id: str
-    tooth_number: int
+    tooth_number: ToothNumber
     surface: Optional[str] = None
     condition: ToothCondition
     notes: Optional[str] = None
@@ -299,14 +313,14 @@ class InvoiceItemOut(BaseModel):
 # ---------- Treatment Plans ----------
 class TreatmentPlanItemCreate(BaseModel):
     description: str
-    tooth_number: Optional[int] = None
+    tooth_number: OptionalToothNumber = None
     cost: float = 0.0
     status: Optional[TreatmentPlanItemStatus] = None
 
 
 class TreatmentPlanItemUpdate(BaseModel):
     description: Optional[str] = None
-    tooth_number: Optional[int] = None
+    tooth_number: OptionalToothNumber = None
     cost: Optional[float] = None
     status: Optional[TreatmentPlanItemStatus] = None
 
@@ -764,6 +778,7 @@ class ReferralOut(BaseModel):
     referred_name: str
     referred_phone: Optional[str] = None
     converted: bool
+    converted_patient_id: Optional[str] = None
     created_at: UtcDatetime
 
 

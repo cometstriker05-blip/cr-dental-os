@@ -22,7 +22,6 @@ def create_vendor(
     vendor = models.Vendor(**payload.model_dump())
     db.add(vendor)
     db.commit()
-    db.refresh(vendor)
     return vendor
 
 
@@ -41,7 +40,6 @@ def create_item(
     item = models.InventoryItem(**payload.model_dump())
     db.add(item)
     db.commit()
-    db.refresh(item)
     return item
 
 
@@ -86,7 +84,6 @@ def record_movement(
     movement = models.StockMovement(**payload.model_dump(), recorded_by=current_user.id)
     db.add(movement)
     db.commit()
-    db.refresh(movement)
     return movement
 
 
@@ -106,7 +103,6 @@ def create_purchase_order(
         po.items.append(models.PurchaseOrderItem(**item.model_dump()))
     db.add(po)
     db.commit()
-    db.refresh(po)
     return po
 
 
@@ -156,5 +152,4 @@ def receive_stock(
     )
 
     db.commit()
-    db.refresh(po)
     return po

@@ -68,7 +68,6 @@ def register(
     )
     db.add(user)
     db.commit()
-    db.refresh(user)
     return user
 
 
@@ -100,7 +99,6 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
     user.locked_until = None
     user.last_login_at = now
     db.commit()
-    db.refresh(user)
     return _issue_token(user)
 
 
@@ -121,7 +119,6 @@ def update_me(
     for key, value in data.items():
         setattr(current_user, key, value.strip() if isinstance(value, str) else value)
     db.commit()
-    db.refresh(current_user)
     return current_user
 
 
@@ -141,7 +138,6 @@ def change_password(
 
     set_password(current_user, payload.new_password)
     db.commit()
-    db.refresh(current_user)
     # Other sessions are now revoked; hand this one a fresh token.
     return _issue_token(current_user)
 
@@ -190,5 +186,4 @@ def reset_password(payload: schemas.ResetPasswordRequest, db: Session = Depends(
     set_password(user, payload.new_password)
     user.last_login_at = datetime.utcnow()
     db.commit()
-    db.refresh(user)
     return _issue_token(user)

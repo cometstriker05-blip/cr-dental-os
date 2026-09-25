@@ -57,7 +57,6 @@ def save_persona_settings(
     settings_row.updated_by = current_user.id
 
     db.commit()
-    db.refresh(settings_row)
     return settings_row
 
 
@@ -175,7 +174,6 @@ def place_ad_hoc_call(
     )
     db.add(call_log)
     db.commit()
-    db.refresh(call_log)
 
     # Demo mode: log a realistic completed call without touching Vapi/telephony.
     if payload.simulate:
@@ -187,7 +185,6 @@ def place_ad_hoc_call(
         call_log.transcript = _demo_transcript(patient.full_name, payload.purpose)
         call_log.outcome = _DEMO_OUTCOME.get(payload.purpose, models.VoiceCallOutcome.CONFIRMED)
         db.commit()
-        db.refresh(call_log)
         return call_log
 
     # Live mode: dial via Vapi.
@@ -216,7 +213,6 @@ def place_ad_hoc_call(
         call_log.status = models.VoiceCallStatus.FAILED
         call_log.error = str(e)
     db.commit()
-    db.refresh(call_log)
     return call_log
 
 
@@ -369,7 +365,6 @@ def process_schedules(request: Request, db: Session = Depends(get_db)):
         )
         db.add(call_log)
         db.commit()
-        db.refresh(call_log)
 
         try:
             result = voice_ai.place_call(

@@ -45,7 +45,6 @@ def send_message(
         log.error = str(e)
 
     db.commit()
-    db.refresh(log)
     return log
 
 
