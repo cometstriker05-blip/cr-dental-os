@@ -1,59 +1,65 @@
 import { Badge } from "@/components/ui/badge";
 
+// One colour language everywhere: neutral = booked/planned, teal = confirmed or
+// in hand, amber = needs someone's attention, green = done, red = went wrong.
+const NEUTRAL = "bg-ink/[0.06] text-ink/70";
+const TEAL = "bg-clinical/10 text-clinical";
+const AMBER = "bg-warning/[0.12] text-warning";
+const GREEN = "bg-success/10 text-success";
+const RED = "bg-danger/10 text-danger";
+const MUTED = "bg-ink/[0.04] text-muted";
+
 const STATUS_STYLES: Record<string, string> = {
   // generic
-  pending: "bg-warning/10 text-warning",
-  active: "bg-success/10 text-success",
-  completed: "bg-success/10 text-success",
-  complete: "bg-success/10 text-success",
-  cancelled: "bg-danger/10 text-danger",
-  no_show: "bg-danger/10 text-danger",
-  failed: "bg-danger/10 text-danger",
-  draft: "bg-muted/10 text-muted",
+  pending: AMBER, active: TEAL, completed: GREEN, complete: GREEN, cancelled: MUTED, failed: RED, draft: NEUTRAL,
   // appointment
-  scheduled: "bg-primary/10 text-primary",
-  confirmed: "bg-clinical/10 text-clinical",
-  checked_in: "bg-primary/10 text-primary",
-  in_progress: "bg-warning/10 text-warning",
+  scheduled: NEUTRAL, confirmed: TEAL, checked_in: AMBER, in_progress: "bg-clinical text-white", no_show: RED,
   // invoice
-  unpaid: "bg-danger/10 text-danger",
-  partially_paid: "bg-warning/10 text-warning",
-  paid: "bg-success/10 text-success",
-  refunded: "bg-muted/10 text-muted",
+  unpaid: AMBER, partially_paid: AMBER, paid: GREEN, refunded: MUTED,
+  // treatment plans
+  proposed: NEUTRAL, accepted: TEAL, done: GREEN,
   // stock / PO
-  ordered: "bg-primary/10 text-primary",
-  partially_received: "bg-warning/10 text-warning",
-  received: "bg-success/10 text-success",
+  ordered: TEAL, partially_received: AMBER, received: GREEN,
   // lab
-  submitted: "bg-primary/10 text-primary",
-  quality_check: "bg-warning/10 text-warning",
-  ready: "bg-clinical/10 text-clinical",
-  delivered: "bg-success/10 text-success",
+  submitted: NEUTRAL, quality_check: AMBER, ready: TEAL, delivered: GREEN,
   // waitlist
-  waiting: "bg-warning/10 text-warning",
-  contacted: "bg-primary/10 text-primary",
-  expired: "bg-muted/10 text-muted",
-  // sent status
-  sent: "bg-success/10 text-success",
-  queued: "bg-muted/10 text-muted",
-  // voice call outcomes
-  confirmed_call: "bg-success/10 text-success",
-  reschedule_requested: "bg-warning/10 text-warning",
-  no_response: "bg-muted/10 text-muted",
-  escalate_to_staff: "bg-danger/10 text-danger",
-  feedback_positive: "bg-success/10 text-success",
-  feedback_negative: "bg-danger/10 text-danger",
-  payment_promised: "bg-clinical/10 text-clinical",
-  no_answer: "bg-warning/10 text-warning",
-  voicemail: "bg-warning/10 text-warning",
-  busy: "bg-warning/10 text-warning",
-  dialing: "bg-primary/10 text-primary",
+  waiting: AMBER, contacted: TEAL, expired: MUTED,
+  // messages
+  sent: GREEN, queued: NEUTRAL,
+  // voice calls
+  confirmed_call: GREEN, reschedule_requested: AMBER, no_response: MUTED, escalate_to_staff: RED,
+  feedback_positive: GREEN, feedback_negative: RED, payment_promised: TEAL, no_answer: AMBER,
+  voicemail: AMBER, busy: AMBER, dialing: TEAL,
+  // hr
+  approved: GREEN, rejected: RED, present: GREEN, absent: RED, half_day: AMBER, on_leave: NEUTRAL,
 };
+
+const LABELS: Record<string, string> = {
+  checked_in: "Waiting",
+  in_progress: "In chair",
+  no_show: "No-show",
+  partially_paid: "Part paid",
+  quality_check: "Quality check",
+  partially_received: "Part received",
+  reschedule_requested: "Wants reschedule",
+  escalate_to_staff: "Needs staff",
+  no_response: "No response",
+  no_answer: "No answer",
+  payment_promised: "Payment promised",
+  feedback_positive: "Happy",
+  feedback_negative: "Unhappy",
+};
+
+export function statusLabel(status: string) {
+  const s = LABELS[status] || status.replace(/_/g, " ");
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
 
 export default function StatusBadge({ status }: { status: string }) {
   return (
     <Badge className={STATUS_STYLES[status] || "bg-muted/10 text-muted"}>
-      {status.replace(/_/g, " ")}
+      <span className="w-1.5 h-1.5 rounded-full bg-current opacity-80" aria-hidden />
+      {statusLabel(status)}
     </Badge>
   );
 }

@@ -3,12 +3,12 @@
 import { useEffect, useState } from "react";
 
 const SHORTCUTS: { keys: string[]; label: string }[] = [
-  { keys: ["⌘", "K"], label: "Open command palette / search" },
+  { keys: ["Ctrl", "K"], label: "Search patients or jump to any page" },
   { keys: ["?"], label: "Show this shortcuts help" },
-  { keys: ["G", "D"], label: "Go to Dashboard" },
+  { keys: ["G", "T"], label: "Go to Today" },
+  { keys: ["G", "R"], label: "Go to Reservations" },
   { keys: ["G", "P"], label: "Go to Patients" },
-  { keys: ["G", "A"], label: "Go to Reservations" },
-  { keys: ["G", "F"], label: "Go to Feature Catalog" },
+  { keys: ["G", "B"], label: "Go to Billing" },
   { keys: ["Esc"], label: "Close any dialog" },
 ];
 

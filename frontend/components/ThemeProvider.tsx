@@ -14,9 +14,8 @@ export function ThemeProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     const stored = (localStorage.getItem("dental_os_theme") as Theme) || null;
-    // Dark-first: the CRDC console defaults to the premium dark theme unless
-    // the user has explicitly switched to light.
-    const initial: Theme = stored || "dark";
+    // Light by default — bright clinic rooms and printouts; dark is opt-in.
+    const initial: Theme = stored || "light";
     setTheme(initial);
     document.documentElement.classList.toggle("dark", initial === "dark");
   }, []);

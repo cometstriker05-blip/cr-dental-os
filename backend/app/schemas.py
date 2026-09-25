@@ -437,6 +437,25 @@ class DashboardSummary(BaseModel):
     upcoming_appointments: List[UpcomingAppointment]
     revenue_trend: List[RevenueTrendPoint] = []
     appointment_status_breakdown: List[StatusCount] = []
+    today_schedule: List["AppointmentDetailOut"] = []
+    attention: "AttentionDigest" = None  # type: ignore[assignment]
+
+
+class AttentionItem(BaseModel):
+    id: str
+    title: str
+    detail: Optional[str] = None
+    patient_id: Optional[str] = None
+    phone: Optional[str] = None
+
+
+class AttentionDigest(BaseModel):
+    lab_ready: List[AttentionItem] = []
+    lab_overdue: List[AttentionItem] = []
+    low_stock: List[AttentionItem] = []
+    waitlist_waiting: int = 0
+    recall_due: int = 0
+    birthdays: List[AttentionItem] = []
 
 
 from app.models import (
@@ -872,3 +891,5 @@ class PlaceCallRequest(BaseModel):
 
 
 InvoiceCreate.model_rebuild()
+
+DashboardSummary.model_rebuild()

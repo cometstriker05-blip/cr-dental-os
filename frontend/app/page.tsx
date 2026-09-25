@@ -1,22 +1,28 @@
 "use client";
 
-import { useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
+import {
+  BellRing, Cake, CalendarDays, FlaskConical, Hourglass, MessageCircle, Package, Phone, ReceiptIndianRupee, TriangleAlert,
+} from "lucide-react";
 import { api } from "@/lib/api";
+import PageHeader from "@/components/PageHeader";
 import StatCard from "@/components/StatCard";
 import StatusBadge from "@/components/StatusBadge";
-import { StatCardSkeleton, RowsSkeleton, Skeleton } from "@/components/Skeleton";
-import { FEATURE_CATEGORIES, featuresByCategory, type Tone } from "@/lib/features";
-import { dayLabel, firstName, formatINR, formatTime } from "@/lib/format";
+import EmptyState from "@/components/EmptyState";
+import Segmented from "@/components/Segmented";
+import { StatCardSkeleton, RowsSkeleton } from "@/components/Skeleton";
+import { Button } from "@/components/ui/button";
+import { useToast } from "@/components/Toast";
+import { getClinic } from "@/lib/clinic";
+import { firstName, formatINR, formatTime, phoneForLinks } from "@/lib/format";
 
-const CalIcon = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="3" y="4" width="18" height="18" rx="2" /><path d="M16 2v4M8 2v4M3 10h18" /></svg>;
-const CheckIcon = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M20 6 9 17l-5-5" /></svg>;
-const CashIcon = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><rect x="2" y="6" width="20" height="12" rx="2" /><circle cx="12" cy="12" r="2.5" /></svg>;
-const DebtIcon = <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><path d="M12 2v20M17 5H9.5a3.5 3.5 0 0 0 0 7h5a3.5 3.5 0 0 1 0 7H6" /></svg>;
-
-const DOT: Record<Tone, string> = {
-  primary: "bg-primary", clinical: "bg-clinical", accent: "bg-accent",
-  success: "bg-success", warning: "bg-warning", danger: "bg-danger",
+// The one action that moves each visit forward, right from the schedule.
+const NEXT: Record<string, { status: string; label: string }> = {
+  scheduled: { status: "checked_in", label: "Check in" },
+  confirmed: { status: "checked_in", label: "Check in" },
+  checked_in: { status: "in_progress", label: "Start" },
+  in_progress: { status: "completed", label: "Complete" },
 };
 
 type TrendPoint = { date: string; revenue: number };
@@ -28,259 +34,241 @@ function RevenueChart({ trend }: { trend: TrendPoint[] }) {
     let run = 0;
     return trend.map((t) => ({ date: t.date, revenue: (run += t.revenue) }));
   }, [trend, mode]);
-
   const max = Math.max(...data.map((t) => t.revenue), 1);
   const total = trend.reduce((s, t) => s + t.revenue, 0);
-  const avg = total / (trend.length || 1);
 
   return (
-    <div className="border border-line rounded-xl bg-surface shadow-card p-5">
-      <div className="flex items-center justify-between mb-1 gap-3 flex-wrap">
-        <h3 className="text-base font-medium text-ink">Revenue · last 7 days</h3>
-        <div className="inline-flex rounded-lg border border-line p-0.5 text-xs" role="tablist" aria-label="Chart view">
-          {(["daily", "cumulative"] as const).map((m) => (
-            <button
-              key={m}
-              role="tab"
-              aria-selected={mode === m}
-              onClick={() => setMode(m)}
-              className={`px-2.5 py-1 rounded-md capitalize transition-colors ${
-                mode === m ? "bg-primary text-white" : "text-muted hover:text-ink"
-              }`}
-            >
-              {m}
-            </button>
-          ))}
+    <section className="border border-line rounded-xl bg-surface p-5">
+      <div className="flex items-center justify-between gap-3 flex-wrap mb-4">
+        <div>
+          <h2 className="text-base font-semibold text-ink">Collections · last 7 days</h2>
+          <p className="text-xs text-muted mt-0.5">
+            <span className="font-mono text-ink">{formatINR(total)}</span> total · <span className="font-mono text-ink">{formatINR(total / 7)}</span> a day on average
+          </p>
         </div>
+        <Segmented size="sm" label="Chart view" value={mode} onChange={setMode} options={[["daily", "Daily"], ["cumulative", "Running total"]]} />
       </div>
-      <div className="flex items-baseline gap-4 mb-4 text-xs text-muted">
-        <span>Total <span className="text-ink font-semibold">{formatINR(total)}</span></span>
-        <span>Daily avg <span className="text-ink font-semibold">{formatINR(avg)}</span></span>
-      </div>
-      <div className="flex items-end gap-2 h-28" role="img" aria-label={`Revenue ${mode} chart, total ${formatINR(total)}`}>
+      <div className="flex items-end gap-3 h-36" role="img" aria-label={`Collections, ${mode}, total ${formatINR(total)}`}>
         {data.map((t) => {
-          const h = Math.max((t.revenue / max) * 100, 3);
-          const label = new Date(t.date).toLocaleDateString(undefined, { weekday: "short" });
+          const h = Math.max((t.revenue / max) * 100, 2);
+          const d = new Date(t.date + "T00:00:00");
+          const isToday = t.date === trend[trend.length - 1]?.date;
           return (
-            <div key={t.date} className="flex-1 flex flex-col items-center gap-1.5 group">
-              <div className="w-full flex items-end h-24">
-                <div
-                  className={`w-full rounded-t-md transition-all relative ${mode === "cumulative" ? "bg-clinical/70 group-hover:bg-clinical" : "bg-primary/70 group-hover:bg-primary"}`}
-                  style={{ height: `${h}%` }}
-                  title={`${label}: ${formatINR(t.revenue)}`}
-                >
-                  <span className="absolute -top-5 left-1/2 -translate-x-1/2 text-[10px] text-ink opacity-0 group-hover:opacity-100 whitespace-nowrap transition-opacity">
-                    {formatINR(t.revenue)}
-                  </span>
-                </div>
+            <div key={t.date} className="flex-1 flex flex-col items-center gap-2 group">
+              <div className="w-full flex items-end h-28 relative">
+                <span className="absolute left-1/2 -translate-x-1/2 font-mono text-[10px] text-ink opacity-0 group-hover:opacity-100 transition-opacity whitespace-nowrap"
+                  style={{ bottom: `calc(${h}% + 4px)` }}>
+                  {formatINR(t.revenue)}
+                </span>
+                <div className={`w-full rounded-md transition-colors ${isToday ? "bg-clinical" : "bg-clinical/25 group-hover:bg-clinical/45"}`} style={{ height: `${h}%` }} />
               </div>
-              <span className="text-[10px] text-muted">{label}</span>
+              <span className={`font-mono text-[10px] uppercase ${isToday ? "text-ink" : "text-muted"}`}>
+                {isToday ? "Today" : d.toLocaleDateString("en-IN", { weekday: "short" })}
+              </span>
             </div>
           );
         })}
       </div>
-    </div>
+    </section>
   );
 }
 
-function QuickLaunch() {
+function AttentionRow({ icon: Icon, tone, title, detail, href, action }: {
+  icon: any; tone: string; title: React.ReactNode; detail?: React.ReactNode; href?: string; action?: React.ReactNode;
+}) {
+  const body = (
+    <>
+      <span className={`w-8 h-8 rounded-lg flex items-center justify-center shrink-0 ${tone}`}><Icon size={15} strokeWidth={1.9} /></span>
+      <span className="flex-1 min-w-0">
+        <span className="block text-sm text-ink truncate">{title}</span>
+        {detail && <span className="block text-xs text-muted truncate">{detail}</span>}
+      </span>
+    </>
+  );
   return (
-    <div className="border border-line rounded-xl bg-surface shadow-card p-5">
-      <div className="flex items-center justify-between mb-4">
-        <h3 className="text-base font-medium text-ink">Jump to a feature</h3>
-        <Link href="/features" className="text-xs text-primary hover:underline">Browse all →</Link>
-      </div>
-      <div className="grid grid-cols-2 md:grid-cols-4 gap-2.5">
-        {FEATURE_CATEGORIES.slice(0, 8).map((cat) => {
-          const top = featuresByCategory(cat.id)[0];
-          if (!top) return null;
-          return (
-            <Link
-              key={cat.id}
-              href={top.href}
-              className="flex flex-col gap-1.5 border border-line rounded-lg p-3 hover:bg-paper hover:-translate-y-0.5 transition-all"
-            >
-              <span className="text-xl" aria-hidden="true">{top.icon}</span>
-              <span className="text-xs font-medium text-ink leading-tight">{top.title}</span>
-              <span className="flex items-center gap-1 text-[10px] text-muted">
-                <span className={`w-1.5 h-1.5 rounded-full ${DOT[cat.tone]}`} />
-                {cat.label}
-              </span>
-            </Link>
-          );
-        })}
-      </div>
-    </div>
+    <li className="flex items-center gap-3 px-5 py-2.5">
+      {href ? <Link href={href} className="flex items-center gap-3 flex-1 min-w-0 hover:opacity-80">{body}</Link> : <div className="flex items-center gap-3 flex-1 min-w-0">{body}</div>}
+      {action}
+    </li>
   );
 }
 
-function UpcomingList({ appointments }: { appointments: any[] }) {
-  if (appointments.length === 0) {
-    return (
-      <div className="px-5 py-10 text-center">
-        <p className="text-sm text-muted">Nothing else on the books right now.</p>
-        <Link href="/appointments?new=1" className="text-xs text-primary hover:underline mt-1 inline-block">Book an appointment →</Link>
-      </div>
-    );
-  }
-  let lastDay = "";
-  return (
-    <div>
-      {appointments.map((a) => {
-        const day = dayLabel(a.start_time);
-        const showDay = day !== lastDay;
-        lastDay = day;
-        return (
-          <div key={a.id}>
-            {showDay && (
-              <p className="px-5 pt-3 pb-1 text-[11px] uppercase tracking-wider text-muted font-medium">{day}</p>
-            )}
-            <Link
-              href={`/patients/${a.patient_id}`}
-              className="px-5 py-2.5 flex items-center gap-4 text-sm hover:bg-paper transition-colors"
-            >
-              <span className="w-16 shrink-0 text-ink font-medium tabular-nums">{formatTime(a.start_time)}</span>
-              <div className="flex-1 min-w-0">
-                <p className="text-ink font-medium truncate">{a.patient_name || "Patient"}</p>
-                <p className="text-muted text-xs truncate">
-                  {[a.reason, a.doctor_name].filter(Boolean).join(" · ") || "Appointment"}
-                </p>
-              </div>
-              <StatusBadge status={a.status} />
-            </Link>
-          </div>
-        );
-      })}
-    </div>
-  );
-}
-
-export default function DashboardPage() {
+export default function TodayPage() {
+  const { toast } = useToast();
   const [summary, setSummary] = useState<any>(null);
   const [me, setMe] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
+  const [busy, setBusy] = useState<string | null>(null);
 
-  useEffect(() => {
+  const load = useCallback(() => {
     api.dashboardSummary().then(setSummary).catch((e) => setError(e.message));
-    api.me().then(setMe).catch(() => {});
   }, []);
 
-  const greeting = (() => {
-    const h = new Date().getHours();
-    if (h < 12) return "Good morning";
-    if (h < 17) return "Good afternoon";
-    return "Good evening";
-  })();
-  const who = me ? (me.role === "doctor" ? `Dr. ${firstName(me.name)}` : firstName(me.name)) : "";
+  useEffect(() => {
+    load();
+    api.me().then(setMe).catch(() => {});
+    const t = setInterval(load, 60_000); // keep the front desk view fresh
+    return () => clearInterval(t);
+  }, [load]);
+
+  async function advance(a: any) {
+    const step = NEXT[a.status];
+    if (!step) return;
+    setBusy(a.id);
+    try {
+      await api.updateAppointment(a.id, { status: step.status });
+      toast(`${a.patient_name} — ${step.label.toLowerCase() === "check in" ? "checked in" : step.label.toLowerCase() === "start" ? "in the chair" : "visit complete"}`, "success");
+      load();
+    } catch (e: any) {
+      toast(e.message, "error");
+    } finally {
+      setBusy(null);
+    }
+  }
+
+  const now = new Date();
+  const greeting = now.getHours() < 12 ? "Good morning" : now.getHours() < 17 ? "Good afternoon" : "Good evening";
+  const name = me ? (me.role === "doctor" ? `Dr. ${firstName(me.name)}` : /admin/i.test(me.name) ? "" : firstName(me.name)) : "";
+  const canBill = me && ["admin", "receptionist"].includes(me.role);
+  const schedule: any[] = summary?.today_schedule || [];
+  const active = schedule.filter((a) => !["cancelled"].includes(a.status));
+  const done = active.filter((a) => a.status === "completed").length;
+  const waiting = active.filter((a) => a.status === "checked_in");
+  const att = summary?.attention;
+  const clinicName = getClinic().clinic_name;
+
+  const attentionCount = att
+    ? att.birthdays.length + att.lab_ready.length + att.lab_overdue.length + att.low_stock.length +
+      (att.waitlist_waiting ? 1 : 0) + (att.recall_due ? 1 : 0) + (summary.outstanding_count ? 1 : 0)
+    : 0;
 
   return (
     <div>
-      <h2 className="text-4xl md:text-5xl font-serif font-semibold text-ink tracking-tight mb-2 leading-[1.05]">CR Dental Care<br /><span className="text-primary">Command Center</span></h2>
-      <p className="text-sm text-muted mb-8">
-        {greeting}{who ? `, ${who}` : ""} — {new Date().toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}
-      </p>
+      <PageHeader
+        eyebrow={now.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })}
+        title={`${greeting}${name ? `, ${name}` : ""}`}
+        description={summary
+          ? active.length === 0
+            ? "No appointments booked for today yet."
+            : `${active.length} appointment${active.length === 1 ? "" : "s"} today · ${done} done${waiting.length ? ` · ${waiting.length} waiting` : ""}`
+          : "Loading today…"}
+        actions={<Button asChild variant="outline"><Link href="/appointments"><CalendarDays size={16} /> Open calendar</Link></Button>}
+      />
 
-      {error && (
-        <p className="text-sm text-danger mb-4 bg-danger/10 border border-danger/20 px-3 py-2 rounded-lg" role="alert">{error}</p>
-      )}
+      {error && <p className="text-sm text-danger mb-4 bg-danger/10 border border-danger/20 px-3 py-2 rounded-lg" role="alert">{error}</p>}
 
       {!summary && !error ? (
-        <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-10">
-            {Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)}
-          </div>
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6">
-            <div className="md:col-span-2 border border-line rounded-xl bg-surface shadow-card">
-              <div className="px-5 py-4 border-b border-line"><Skeleton className="h-4 w-40" /></div>
-              <RowsSkeleton rows={4} />
-            </div>
-            <div className="border border-line rounded-xl bg-surface shadow-card p-5 space-y-3">
-              <Skeleton className="h-4 w-28" />
-              {Array.from({ length: 5 }).map((_, i) => <Skeleton key={i} className="h-4 w-32" />)}
-            </div>
-          </div>
-        </>
+        <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">{Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)}</div>
       ) : summary ? (
         <>
-          <div className="grid grid-cols-2 md:grid-cols-4 gap-4 mb-8">
-            <StatCard
-              label="Today's Appointments"
-              value={String(summary.todays_appointments)}
-              sub={`${summary.checked_in_today} checked in`}
-              icon={CalIcon}
-              tone="primary"
-              href="/appointments"
-            />
-            <StatCard
-              label="Collected Today"
-              value={formatINR(summary.revenue_today)}
-              sub={`${formatINR(summary.revenue_this_month)} this month`}
-              icon={CashIcon}
-              tone="clinical"
-              href="/billing"
-            />
-            <StatCard
-              label="Outstanding"
-              value={formatINR(summary.outstanding_total)}
-              sub={`${summary.outstanding_count} unpaid invoice${summary.outstanding_count === 1 ? "" : "s"}`}
-              icon={DebtIcon}
-              tone="warning"
-              href="/billing?filter=outstanding"
-            />
-            <StatCard
-              label="Patients"
-              value={summary.patients_total.toLocaleString("en-IN")}
-              sub={`+${summary.new_patients_this_month} new this month`}
-              icon={CheckIcon}
-              tone="success"
-              href="/patients"
-            />
+          <div className="grid grid-cols-2 lg:grid-cols-4 gap-4 mb-6">
+            <StatCard label="Today" value={`${done}/${active.length}`} sub={`visits done${waiting.length ? ` · ${waiting.length} waiting` : ""}`} tone="clinical" href="/appointments" />
+            <StatCard label="Collected today" value={formatINR(summary.revenue_today)} sub={`${formatINR(summary.revenue_this_month)} this month`} tone="success" href="/billing" />
+            <StatCard label="Outstanding" value={formatINR(summary.outstanding_total)} sub={`${summary.outstanding_count} unpaid invoice${summary.outstanding_count === 1 ? "" : "s"}`} tone="warning" href="/billing?filter=outstanding" />
+            <StatCard label="Patients" value={summary.patients_total.toLocaleString("en-IN")} sub={`${summary.new_patients_this_month} new this month`} tone="accent" href="/patients" />
           </div>
 
-          <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-            <div className="md:col-span-2 border border-line rounded-xl bg-surface shadow-card">
+          <div className="grid grid-cols-1 xl:grid-cols-3 gap-6 mb-6">
+            {/* Schedule */}
+            <section className="xl:col-span-2 border border-line rounded-xl bg-surface">
               <div className="px-5 py-4 border-b border-line flex items-center justify-between">
-                <h3 className="text-base font-medium text-ink">Coming up</h3>
-                <Link href="/appointments" className="text-xs text-primary hover:underline">Open calendar →</Link>
+                <h2 className="text-base font-semibold text-ink">Today&apos;s schedule</h2>
+                <Link href="/appointments?new=1" className="text-sm text-clinical hover:underline">Book a visit</Link>
               </div>
-              <UpcomingList appointments={summary.upcoming_appointments} />
-            </div>
-
-            <div className="flex flex-col gap-6">
-              {summary.appointment_status_breakdown?.length > 0 && (
-                <div className="border border-line rounded-xl bg-surface shadow-card p-5">
-                  <h3 className="text-base font-medium text-ink mb-3">Today by status</h3>
-                  <div className="space-y-2">
-                    {summary.appointment_status_breakdown.map((s: any) => (
-                      <Link key={s.status} href="/appointments" className="flex items-center justify-between text-sm hover:bg-paper -mx-2 px-2 py-1 rounded-md transition-colors">
-                        <StatusBadge status={s.status} />
-                        <span className="text-ink font-medium">{s.count}</span>
-                      </Link>
-                    ))}
-                  </div>
-                </div>
+              {schedule.length === 0 ? (
+                <EmptyState icon={CalendarDays} title="Nothing booked today" action={<Button asChild size="sm"><Link href="/appointments?new=1">Book an appointment</Link></Button>}>
+                  Walk-ins can be booked in a few seconds from the New button.
+                </EmptyState>
+              ) : (
+                <ul className="divide-y divide-line">
+                  {schedule.map((a) => {
+                    const start = new Date(a.start_time);
+                    const end = new Date(a.end_time);
+                    const isNow = start <= now && end > now && !["completed", "cancelled", "no_show"].includes(a.status);
+                    const step = NEXT[a.status];
+                    const dim = ["cancelled", "no_show"].includes(a.status);
+                    return (
+                      <li key={a.id} className={`flex items-center gap-4 px-5 py-3 ${isNow ? "bg-clinical/[0.05]" : ""} ${dim ? "opacity-50" : ""}`}>
+                        <div className="w-[4.75rem] shrink-0">
+                          <p className={`font-mono text-sm whitespace-nowrap ${isNow ? "text-clinical font-medium" : "text-ink"}`}>{formatTime(a.start_time)}</p>
+                          <p className="font-mono text-[10px] text-muted">{Math.round((end.getTime() - start.getTime()) / 60000)} min</p>
+                        </div>
+                        <div className="flex-1 min-w-0">
+                          <Link href={`/patients/${a.patient_id}`} className="text-sm font-medium text-ink hover:text-clinical truncate block">{a.patient_name}</Link>
+                          <p className="text-xs text-muted truncate">{[a.reason, a.doctor_name].filter(Boolean).join(" · ") || "Appointment"}</p>
+                        </div>
+                        <StatusBadge status={a.status} />
+                        <div className="w-28 flex justify-end">
+                          {step ? (
+                            <Button size="sm" variant={a.status === "checked_in" || a.status === "in_progress" ? "default" : "outline"} disabled={busy === a.id} onClick={() => advance(a)}>
+                              {step.label}
+                            </Button>
+                          ) : a.status === "completed" && canBill ? (
+                            <Button asChild size="sm" variant="ghost">
+                              <Link href={`/billing?new=1&patient=${a.patient_id}&appointment=${a.id}`}><ReceiptIndianRupee size={15} /> Bill</Link>
+                            </Button>
+                          ) : null}
+                        </div>
+                      </li>
+                    );
+                  })}
+                </ul>
               )}
+            </section>
 
-              <div className="border border-line rounded-xl bg-surface shadow-card p-5">
-                <h3 className="text-base font-medium text-ink mb-3">Quick actions</h3>
-                <div className="flex flex-col gap-2">
-                  <Link href="/patients?new=1" className="text-sm text-primary hover:underline">+ New patient</Link>
-                  <Link href="/appointments?new=1" className="text-sm text-primary hover:underline">+ Book appointment</Link>
-                  <Link href="/billing?new=1" className="text-sm text-primary hover:underline">+ Create invoice</Link>
-                  <Link href="/stocks" className="text-sm text-primary hover:underline">+ Order stock</Link>
-                  {me?.role === "admin" && <Link href="/staff" className="text-sm text-primary hover:underline">+ Add staff</Link>}
-                </div>
+            {/* Needs attention */}
+            <section className="border border-line rounded-xl bg-surface self-start">
+              <div className="px-5 py-4 border-b border-line flex items-center justify-between">
+                <h2 className="text-base font-semibold text-ink">Needs attention</h2>
+                {attentionCount > 0 && <span className="font-mono text-xs text-muted">{attentionCount}</span>}
               </div>
-            </div>
+              {att && attentionCount === 0 ? (
+                <EmptyState compact icon={BellRing} title="All clear">Nothing is waiting on you right now.</EmptyState>
+              ) : att ? (
+                <ul className="py-2">
+                  {att.birthdays.map((b: any) => (
+                    <AttentionRow key={`b-${b.id}`} icon={Cake} tone="bg-accent/10 text-accent" title={`${b.title}'s birthday`} detail={b.detail} href={`/patients/${b.patient_id}`}
+                      action={b.phone && (
+                        <a aria-label={`Send birthday wishes to ${b.title}`} target="_blank" rel="noreferrer"
+                          href={`https://wa.me/${phoneForLinks(b.phone)}?text=${encodeURIComponent(`Dear ${firstName(b.title)}, wishing you a very happy birthday and a year of healthy smiles! — ${clinicName}`)}`}
+                          className="w-8 h-8 rounded-lg border border-line flex items-center justify-center text-muted hover:text-success hover:border-success/40">
+                          <MessageCircle size={15} />
+                        </a>
+                      )} />
+                  ))}
+                  {att.lab_ready.map((c: any) => (
+                    <AttentionRow key={`lr-${c.id}`} icon={FlaskConical} tone="bg-clinical/10 text-clinical" title={c.title} detail="Back from lab — call to book fitting" href={`/patients/${c.patient_id}`}
+                      action={c.phone && (
+                        <a aria-label="Call patient" href={`tel:+${phoneForLinks(c.phone)}`} className="w-8 h-8 rounded-lg border border-line flex items-center justify-center text-muted hover:text-clinical hover:border-clinical/40">
+                          <Phone size={15} />
+                        </a>
+                      )} />
+                  ))}
+                  {att.lab_overdue.map((c: any) => (
+                    <AttentionRow key={`lo-${c.id}`} icon={TriangleAlert} tone="bg-danger/10 text-danger" title={c.title} detail={`Overdue · ${c.detail}`} href="/lab" />
+                  ))}
+                  {summary.outstanding_count > 0 && (
+                    <AttentionRow icon={ReceiptIndianRupee} tone="bg-warning/10 text-warning" title={`${summary.outstanding_count} unpaid invoice${summary.outstanding_count === 1 ? "" : "s"}`}
+                      detail={`${formatINR(summary.outstanding_total)} to collect`} href="/billing?filter=outstanding" />
+                  )}
+                  {att.low_stock.length > 0 && (
+                    <AttentionRow icon={Package} tone="bg-warning/10 text-warning" title={`${att.low_stock.length} item${att.low_stock.length === 1 ? "" : "s"} running low`}
+                      detail={att.low_stock.map((i: any) => i.title).join(", ")} href="/stocks" />
+                  )}
+                  {att.waitlist_waiting > 0 && (
+                    <AttentionRow icon={Hourglass} tone="bg-ink/5 text-muted" title={`${att.waitlist_waiting} on the waitlist`} detail="Offer them any cancelled slot" href="/waitlist" />
+                  )}
+                  {att.recall_due > 0 && (
+                    <AttentionRow icon={BellRing} tone="bg-ink/5 text-muted" title={`${att.recall_due} patient${att.recall_due === 1 ? "" : "s"} due for a check-up`} detail="Not seen in 6 months" href="/recalls" />
+                  )}
+                </ul>
+              ) : (
+                <RowsSkeleton rows={3} />
+              )}
+            </section>
           </div>
 
-          {summary.revenue_trend?.length > 0 && (
-            <div className="mb-8">
-              <RevenueChart trend={summary.revenue_trend} />
-            </div>
-          )}
-
-          <QuickLaunch />
+          {summary.revenue_trend?.length > 0 && <RevenueChart trend={summary.revenue_trend} />}
         </>
       ) : null}
     </div>

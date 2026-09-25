@@ -11,6 +11,10 @@ import BookingModal, { type BookingInitial } from "@/components/BookingModal";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/Toast";
 import { printDaySheet } from "@/lib/print";
+import { getClinic } from "@/lib/clinic";
+import PageHeader from "@/components/PageHeader";
+import Segmented from "@/components/Segmented";
+import { ChevronLeft, ChevronRight, Plus, Printer } from "lucide-react";
 import { INTEGRATIONS_ENABLED } from "@/lib/config";
 import { dateKey, dayLabel, formatDate, formatTime, phoneForLinks, titleCase } from "@/lib/format";
 
@@ -20,13 +24,13 @@ const PX_PER_MIN = 1.4;
 const GRID_HEIGHT = (DAY_END - DAY_START) * 60 * PX_PER_MIN;
 
 const BLOCK: Record<string, string> = {
-  scheduled: "bg-primary/10 border-primary/40 text-ink",
-  confirmed: "bg-clinical/15 border-clinical/50 text-ink",
-  checked_in: "bg-warning/15 border-warning/50 text-ink",
-  in_progress: "bg-warning/25 border-warning text-ink",
-  completed: "bg-success/10 border-success/40 text-ink/70",
-  cancelled: "bg-ink/5 border-line text-muted line-through",
-  no_show: "bg-danger/10 border-danger/40 text-danger",
+  scheduled: "bg-surface border-ink/15 border-l-ink/40 text-ink",
+  confirmed: "bg-clinical/[0.07] border-clinical/25 border-l-clinical text-ink",
+  checked_in: "bg-warning/10 border-warning/30 border-l-warning text-ink",
+  in_progress: "bg-clinical text-white border-clinical border-l-[#063d38]",
+  completed: "bg-success/[0.07] border-success/20 border-l-success text-ink/60",
+  cancelled: "bg-transparent border-line border-l-line text-muted line-through",
+  no_show: "bg-danger/[0.06] border-danger/25 border-l-danger text-danger",
 };
 
 // What the front desk does next, by current status.
@@ -49,8 +53,9 @@ function minutesFromDayStart(iso: string) {
 }
 
 function reminderText(a: any) {
+  const clinic = getClinic();
   const when = `${dayLabel(a.start_time).toLowerCase() === "today" ? "today" : formatDate(a.start_time)} at ${formatTime(a.start_time)}`;
-  return `Hello ${a.patient_name || ""}, this is CR Dental Care reminding you of your appointment${a.doctor_name ? ` with ${a.doctor_name}` : ""} ${when}. Please reply to confirm, or call +91 98416 30787 to reschedule.`;
+  return `Hello ${a.patient_name || ""}, this is ${clinic.clinic_name} reminding you of your appointment${a.doctor_name ? ` with ${a.doctor_name}` : ""} ${when}. Please reply to confirm${clinic.phone ? `, or call ${clinic.phone} to reschedule` : ""}.`;
 }
 
 function NowLine({ scrollIntoView }: { scrollIntoView?: boolean }) {
@@ -191,57 +196,48 @@ function AppointmentsInner() {
 
   return (
     <div>
-      {/* Header */}
-      <div className="flex flex-col lg:flex-row lg:items-center justify-between gap-4 mb-5">
-        <div>
-          <h2 className="text-3xl font-serif font-semibold text-ink tracking-tight">Reservations</h2>
-          <p className="text-sm text-muted">
-            {view === "day"
-              ? `${dayLabel(day)} · ${day.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })}`
-              : `Week of ${formatDate(rangeStart)}`}
-          </p>
-        </div>
-        <div className="flex flex-wrap items-center gap-2">
-          <div className="flex items-center border border-line rounded-lg overflow-hidden">
-            <button onClick={() => setDay((d) => addDays(d, view === "week" ? -7 : -1))} aria-label="Previous" className="px-2.5 py-2 text-muted hover:bg-surface hover:text-ink">‹</button>
-            <input
-              type="date"
-              aria-label="Go to date"
-              value={dateKey(day)}
-              onChange={(e) => {
-                const [y, m, d] = e.target.value.split("-").map(Number);
-                if (y && m && d) setDay(new Date(y, m - 1, d));
-              }}
-              className="text-sm px-2 py-2 bg-transparent text-ink border-x border-line focus:outline-none"
-            />
-            <button onClick={() => setDay((d) => addDays(d, view === "week" ? 7 : 1))} aria-label="Next" className="px-2.5 py-2 text-muted hover:bg-surface hover:text-ink">›</button>
-          </div>
-          <Button variant="outline" onClick={() => setDay(new Date())}>Today</Button>
-          <div className="inline-flex rounded-lg border border-line p-0.5 text-xs" role="tablist" aria-label="Calendar view">
-            {(["day", "week"] as const).map((v) => (
-              <button key={v} role="tab" aria-selected={view === v} onClick={() => setView(v)}
-                className={`px-3 py-1.5 rounded-md capitalize ${view === v ? "bg-primary text-white" : "text-muted hover:text-ink"}`}>
-                {v}
-              </button>
-            ))}
-          </div>
-          {doctors.length > 1 && (
-            <select
-              aria-label="Filter by doctor"
-              value={doctorFilter}
-              onChange={(e) => setDoctorFilter(e.target.value)}
-              className="text-sm border border-line rounded-lg px-3 py-2 bg-surface text-ink"
-            >
-              <option value="all">All doctors</option>
-              {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-            </select>
-          )}
-          <Button variant="outline" onClick={() => printDaySheet(day, dayAppts)}>Print day sheet</Button>
-          <Button onClick={() => setBooking({ start: isToday ? undefined : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10) })}>
-            + New appointment
-          </Button>
-        </div>
-      </div>
+      <PageHeader
+        eyebrow={view === "day" ? dayLabel(day) : "Week view"}
+        title="Reservations"
+        description={view === "day"
+          ? day.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long", year: "numeric" })
+          : `Week of ${formatDate(rangeStart)}`}
+        actions={
+          <>
+            <div className="flex items-center border border-line rounded-lg bg-surface overflow-hidden h-9">
+              <button onClick={() => setDay((d) => addDays(d, view === "week" ? -7 : -1))} aria-label="Previous" className="px-2 h-full text-muted hover:text-ink hover:bg-paper"><ChevronLeft size={16} /></button>
+              <input
+                type="date"
+                aria-label="Go to date"
+                value={dateKey(day)}
+                onChange={(e) => {
+                  const [y, m, d] = e.target.value.split("-").map(Number);
+                  if (y && m && d) setDay(new Date(y, m - 1, d));
+                }}
+                className="font-mono text-xs px-2 h-full bg-transparent text-ink border-x border-line focus:outline-none"
+              />
+              <button onClick={() => setDay((d) => addDays(d, view === "week" ? 7 : 1))} aria-label="Next" className="px-2 h-full text-muted hover:text-ink hover:bg-paper"><ChevronRight size={16} /></button>
+            </div>
+            <Button variant="outline" onClick={() => setDay(new Date())}>Today</Button>
+            <Segmented label="Calendar view" value={view} onChange={setView} options={[["day", "Day"], ["week", "Week"]]} />
+            {doctors.length > 1 && (
+              <select
+                aria-label="Filter by doctor"
+                value={doctorFilter}
+                onChange={(e) => setDoctorFilter(e.target.value)}
+                className="text-sm border border-line rounded-lg px-3 h-9 bg-surface text-ink"
+              >
+                <option value="all">All doctors</option>
+                {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+              </select>
+            )}
+            <Button variant="outline" size="icon" title="Print day sheet" aria-label="Print day sheet" onClick={() => printDaySheet(day, dayAppts)}><Printer size={16} /></Button>
+            <Button onClick={() => setBooking({ start: isToday ? undefined : new Date(day.getFullYear(), day.getMonth(), day.getDate(), 10) })}>
+              <Plus size={16} /> Appointment
+            </Button>
+          </>
+        }
+      />
 
       {doctors.length === 0 && !loading && (
         <p className="text-sm text-ink mb-4 bg-warning/10 border border-warning/20 px-4 py-3 rounded-lg">
@@ -252,16 +248,17 @@ function AppointmentsInner() {
 
       {view === "day" && (
         <>
-          <div className="flex flex-wrap gap-2 mb-4 text-xs">
+          <div className="flex flex-wrap gap-x-6 gap-y-2 mb-4 text-sm">
             {[
               ["Booked", counts.total, "text-ink"],
               ["Waiting", counts.waiting, "text-warning"],
-              ["In chair", counts.inChair, "text-warning"],
+              ["In chair", counts.inChair, "text-clinical"],
               ["Done", counts.done, "text-success"],
               ["No-show", counts.noShow, "text-danger"],
             ].map(([label, n, tone]) => (
-              <span key={label as string} className="border border-line rounded-full px-3 py-1 bg-surface">
-                <span className="text-muted">{label}</span> <span className={`font-semibold ${tone}`}>{n as number}</span>
+              <span key={label as string} className="flex items-baseline gap-1.5">
+                <span className={`font-mono text-base font-medium ${tone}`}>{n as number}</span>
+                <span className="text-muted">{label}</span>
               </span>
             ))}
           </div>
@@ -291,7 +288,7 @@ function AppointmentsInner() {
                       className="relative cursor-copy"
                       style={{
                         height: GRID_HEIGHT,
-                        backgroundImage: `repeating-linear-gradient(to bottom, rgb(var(--color-line)) 0, rgb(var(--color-line)) 1px, transparent 1px, transparent ${30 * PX_PER_MIN}px)`,
+                        backgroundImage: `repeating-linear-gradient(to bottom, rgb(var(--color-line)) 0, rgb(var(--color-line)) 1px, transparent 1px, transparent ${30 * PX_PER_MIN}px, rgb(var(--color-line) / 0.45) ${30 * PX_PER_MIN}px, rgb(var(--color-line) / 0.45) ${30 * PX_PER_MIN + 1}px, transparent ${30 * PX_PER_MIN + 1}px, transparent ${60 * PX_PER_MIN}px)`,
                       }}
                       onClick={(e) => clickEmptySlot(e, doc.id === "_none" ? undefined : doc.id)}
                       title="Click an empty slot to book"

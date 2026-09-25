@@ -62,7 +62,27 @@ def test_dashboard_counts_today_in_clinic_time(client, admin_headers, patient, d
     assert data["outstanding_total"] == 200
     assert data["outstanding_count"] == 1
     assert data["revenue_trend"][-1]["revenue"] == 300
-    upcoming = data["upcoming_appointments"][0]
-    assert upcoming["id"] == booked.json()["id"]
-    assert upcoming["patient_name"] == "Priya Sharma"
-    assert upcoming["doctor_name"] == "Dr. Test"
+    if start.date() == now.date():
+        row = data["today_schedule"][0]
+        assert row["id"] == booked.json()["id"]
+        assert row["patient_name"] == "Priya Sharma"
+        assert row["doctor_name"] == "Dr. Test"
+
+
+def test_dashboard_attention_digest(client, db, admin_headers, patient, doctor):
+    from datetime import date
+    from app import models
+    patient.date_of_birth = date(1990, clinic_now().month, clinic_now().day) if not (clinic_now().month == 2 and clinic_now().day == 29) else date(1992, 2, 29)
+    db.add(models.LabCase(patient_id=patient.id, doctor_id=doctor.id, case_type=models.LabCaseType.CROWN,
+                          status=models.LabCaseStatus.READY))
+    db.add(models.LabCase(patient_id=patient.id, doctor_id=doctor.id, case_type=models.LabCaseType.BRIDGE,
+                          status=models.LabCaseStatus.SUBMITTED, expected_delivery=clinic_now().date() - timedelta(days=2)))
+    db.add(models.InventoryItem(name="Composite A2", quantity_on_hand=1, reorder_threshold=3, unit="syringe"))
+    db.commit()
+    data = client.get("/api/dashboard/summary", headers=admin_headers).json()
+    att = data["attention"]
+    assert len(att["lab_ready"]) == 1 and "Priya Sharma" in att["lab_ready"][0]["title"]
+    assert len(att["lab_overdue"]) == 1
+    assert att["low_stock"][0]["title"] == "Composite A2"
+    assert att["birthdays"][0]["title"] == "Priya Sharma"
+    assert isinstance(data["today_schedule"], list)

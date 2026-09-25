@@ -2,212 +2,195 @@
 
 import Link from "next/link";
 import { usePathname, useRouter } from "next/navigation";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
+import {
+  BellRing, Building2, CalendarCheck, CalendarDays, ChartColumn, ChevronDown, CircleHelp, FlaskConical,
+  Hourglass, House, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
+  Settings, Sun, UserCog, UserRound, Users, type LucideIcon,
+} from "lucide-react";
 import { clearToken, api } from "@/lib/api";
 import { useTheme } from "@/components/ThemeProvider";
-import { Logo } from "@/components/Logo";
+import { LogoMark } from "@/components/Logo";
 import CommandPalette, { useCommandPalette } from "@/components/CommandPalette";
 import ShortcutsHelp, { useShortcutsHelp } from "@/components/ShortcutsHelp";
-import { AI_ENABLED, INTEGRATIONS_ENABLED } from "@/lib/config";
+import { AI_ENABLED } from "@/lib/config";
 import { getClinic, onClinicChange, setClinic } from "@/lib/clinic";
 
 // Reachable without signing in; rendered without the app chrome.
 const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password"]);
 
-// Pages hidden when their backing service isn't available.
-// Scribble is deliberately NOT here: it falls back to on-device recognition,
-// so it works with or without an AI key.
-const HIDDEN_HREFS = new Set<string>([
-  ...(!AI_ENABLED ? ["/voice-calls"] : []),
-  ...(!INTEGRATIONS_ENABLED ? ["/recalls"] : []),
-]);
+type NavItem = { href: string; label: string; icon: LucideIcon; roles?: string[]; hidden?: boolean };
 
-type NavItem = { href: string; label: string; adminOnly?: boolean };
-
-const NAV_GROUPS: { label: string; items: NavItem[] }[] = [
+const NAV: { label?: string; items: NavItem[] }[] = [
+  { items: [{ href: "/", label: "Today", icon: House }] },
   {
-    label: "CLINIC",
+    label: "Daily",
     items: [
-      { href: "/appointments", label: "Reservations" },
-      { href: "/patients", label: "Patients" },
-      { href: "/scribble", label: "✎ Scribble (Diary)" },
-      { href: "/lab", label: "Lab Work" },
-      { href: "/waitlist", label: "Waitlist" },
+      { href: "/appointments", label: "Reservations", icon: CalendarDays },
+      { href: "/patients", label: "Patients", icon: Users },
+      { href: "/billing", label: "Billing", icon: ReceiptIndianRupee },
+      { href: "/lab", label: "Lab work", icon: FlaskConical },
+      { href: "/waitlist", label: "Waitlist", icon: Hourglass },
     ],
   },
   {
-    label: "FINANCE",
+    label: "Practice",
     items: [
-      { href: "/billing", label: "Billing" },
-      { href: "/purchases", label: "Purchases" },
-      { href: "/stocks", label: "Stock" },
+      { href: "/recalls", label: "Recalls", icon: BellRing },
+      { href: "/stocks", label: "Inventory", icon: Package },
+      { href: "/reports", label: "Reports", icon: ChartColumn, roles: ["admin", "doctor"] },
+      { href: "/scribble", label: "Handwritten diary", icon: PenLine },
+      { href: "/voice-calls", label: "AI calls", icon: PhoneCall, hidden: !AI_ENABLED },
     ],
   },
   {
-    label: "GROW",
+    label: "Admin",
     items: [
-      { href: "/recalls", label: "Recall Due" },
-      { href: "/crm", label: "Recall & Referrals" },
-      { href: "/voice-calls", label: "AI Voice Calls" },
-    ],
-  },
-  {
-    label: "TEAM",
-    items: [
-      { href: "/staff", label: "Staff", adminOnly: true },
-      { href: "/hr", label: "Attendance & Leave" },
-      { href: "/branches", label: "Branches", adminOnly: true },
+      { href: "/staff", label: "Staff", icon: UserCog, roles: ["admin"] },
+      { href: "/hr", label: "Attendance & leave", icon: CalendarCheck },
+      { href: "/branches", label: "Branches", icon: Building2, roles: ["admin"] },
+      { href: "/settings", label: "Settings", icon: Settings },
     ],
   },
 ];
 
-function ThemeToggle() {
-  const { theme, toggle } = useTheme();
-  return (
-    <button
-      onClick={toggle}
-      title={theme === "dark" ? "Switch to light mode" : "Switch to dark mode"}
-      aria-label="Toggle theme"
-      className="w-9 h-9 rounded-full border border-line flex items-center justify-center text-muted hover:text-ink hover:bg-paper transition-colors"
-    >
-      {theme === "dark" ? (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <circle cx="12" cy="12" r="4" /><path d="M12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4" />
-        </svg>
-      ) : (
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-          <path d="M21 12.8A9 9 0 1 1 11.2 3a7 7 0 0 0 9.8 9.8z" />
-        </svg>
-      )}
-    </button>
-  );
+function isActive(pathname: string, href: string) {
+  if (href === "/") return pathname === "/";
+  return pathname === href || pathname.startsWith(href + "/");
 }
 
-function ClinicFooter() {
+function useClinicProfile() {
   const [clinic, setLocal] = useState(getClinic());
   useEffect(() => {
     const off = onClinicChange(setLocal);
     return () => { off(); };
   }, []);
-  const tel = (clinic.phone || "").replace(/[^\d+]/g, "");
-  return (
-    <div className="mt-3 px-3 pt-3 border-t border-brandDarkLine">
-      {clinic.lead_doctor && <p className="text-[11px] text-white/60 font-medium">{clinic.lead_doctor}</p>}
-      {clinic.tagline && <p className="text-[10px] text-white/35 leading-relaxed">{clinic.tagline}</p>}
-      {clinic.phone && (
-        <a href={`tel:${tel}`} className="text-[10px] text-white/45 hover:text-white transition-colors">📞 {clinic.phone}</a>
-      )}
-    </div>
-  );
+  return clinic;
 }
 
-function SidebarContent({
-  pathname,
-  branches,
-  me,
-  onNavigate,
-}: {
-  pathname: string;
-  branches: any[];
-  me: any;
-  onNavigate?: () => void;
-}) {
+function Sidebar({ pathname, me, onNavigate }: { pathname: string; me: any; onNavigate?: () => void }) {
+  const clinic = useClinicProfile();
   const router = useRouter();
+  const [menuOpen, setMenuOpen] = useState(false);
+  const { theme, toggle } = useTheme();
+
   return (
-    <>
-      <div className="px-6 py-6 border-b border-brandDarkLine">
-        {/* Clicking the brand goes home, as people expect from a logo. */}
-        <Link href="/" onClick={onNavigate} aria-label="CR Dental Care — go to dashboard" className="block hover:opacity-90 transition-opacity">
-          <Logo size={30} subtitle="Chennai · CRDC" />
-        </Link>
-      </div>
+    <div className="flex flex-col h-full text-white/70">
+      <Link href="/" onClick={onNavigate} className="flex items-center gap-3 px-5 h-16 shrink-0 border-b border-white/[0.06]">
+        <LogoMark size={30} />
+        <div className="min-w-0 leading-tight">
+          <p className="font-display text-[15px] font-semibold text-white truncate">{clinic.clinic_name}</p>
+          <p className="font-mono text-[10px] uppercase tracking-[0.14em] text-white/40 truncate">Clinic OS</p>
+        </div>
+      </Link>
 
-      <div className="px-4 py-3 border-b border-brandDarkLine">
-        <Link
-          href="/branches"
-          onClick={onNavigate}
-          className="block border border-brandDarkLine rounded-lg px-3 py-2 bg-white/5 hover:bg-white/10 transition-colors"
-        >
-          <p className="text-sm font-medium text-white truncate">
-            {branches.length > 0 ? branches[0].name : "No branch set up"}
-          </p>
-          <p className="text-xs text-white/50 truncate">
-            {branches.length > 1 ? `+${branches.length - 1} more branch(es)` : "Multi-branch ready"}
-          </p>
-        </Link>
-      </div>
-
-      <nav className="flex-1 overflow-y-auto px-4 py-4 space-y-6">
-        <Link
-          href="/"
-          onClick={onNavigate}
-          aria-current={pathname === "/" ? "page" : undefined}
-          className={`flex items-center gap-2 px-3 py-2 rounded-md text-sm transition-colors border-l-2 ${
-            pathname === "/"
-              ? "border-accent bg-white/10 text-white font-medium"
-              : "border-transparent text-white/60 hover:bg-white/5 hover:text-white"
-          }`}
-        >
-          Dashboard
-        </Link>
-
-        {NAV_GROUPS.map((group) => {
-          const items = group.items.filter(
-            (it) => !HIDDEN_HREFS.has(it.href) && (!it.adminOnly || me?.role === "admin")
-          );
+      <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-5" aria-label="Primary">
+        {NAV.map((group, gi) => {
+          const items = group.items.filter((it) => !it.hidden && (!it.roles || (me && it.roles.includes(me.role))));
           if (items.length === 0) return null;
           return (
-          <div key={group.label}>
-            <p className="text-[10px] uppercase tracking-wider text-white/35 px-3 mb-1.5">{group.label}</p>
-            <div className="flex flex-col gap-0.5">
-              {items.map((item) => {
-                const active = pathname === item.href || pathname.startsWith(item.href + "/");
-                return (
-                  <Link
-                    key={item.href}
-                    href={item.href}
-                    onClick={onNavigate}
-                    aria-current={active ? "page" : undefined}
-                    className={`px-3 py-2 rounded-md text-sm transition-colors border-l-2 ${
-                      active
-                        ? "border-accent bg-white/10 text-white font-medium"
-                        : "border-transparent text-white/60 hover:bg-white/5 hover:text-white"
-                    }`}
-                  >
-                    {item.label}
-                  </Link>
-                );
-              })}
+            <div key={gi}>
+              {group.label && (
+                <p className="font-mono text-[10px] uppercase tracking-[0.16em] text-white/30 px-3 mb-1.5">{group.label}</p>
+              )}
+              <ul className="space-y-0.5">
+                {items.map(({ href, label, icon: Icon }) => {
+                  const active = isActive(pathname, href);
+                  return (
+                    <li key={href}>
+                      <Link
+                        href={href}
+                        onClick={onNavigate}
+                        aria-current={active ? "page" : undefined}
+                        className={`group flex items-center gap-3 px-3 py-2 rounded-lg text-[13.5px] transition-colors ${
+                          active ? "bg-white/[0.09] text-white font-medium" : "hover:bg-white/[0.05] hover:text-white"
+                        }`}
+                      >
+                        <Icon size={17} strokeWidth={active ? 2 : 1.75} className={active ? "text-[#5FD0C2]" : "text-white/45 group-hover:text-white/80"} />
+                        {label}
+                      </Link>
+                    </li>
+                  );
+                })}
+              </ul>
             </div>
-          </div>
           );
         })}
       </nav>
 
-      <div className="px-4 py-4 border-t border-brandDarkLine">
-        <Link
-          href="/settings"
-          onClick={onNavigate}
-          className={`block px-3 py-2 rounded-md text-sm mb-2 border-l-2 ${
-            pathname === "/settings"
-              ? "border-accent bg-white/10 text-white font-medium"
-              : "border-transparent text-white/60 hover:bg-white/5 hover:text-white"
-          }`}
-        >
-          ⚙ Settings
-        </Link>
+      {/* Signed-in user */}
+      <div className="relative p-3 border-t border-white/[0.06]">
         <button
-          onClick={() => {
-            clearToken();
-            router.replace("/login");
-          }}
-          className="text-sm text-white/50 hover:text-white transition-colors px-3"
+          onClick={() => setMenuOpen((o) => !o)}
+          aria-expanded={menuOpen}
+          className="w-full flex items-center gap-3 px-2 py-2 rounded-lg hover:bg-white/[0.05] text-left"
         >
-          Sign out
+          <span className="w-8 h-8 rounded-full bg-white/10 text-white flex items-center justify-center text-sm font-semibold shrink-0">
+            {me?.name ? me.name.charAt(0).toUpperCase() : "·"}
+          </span>
+          <span className="flex-1 min-w-0">
+            <span className="block text-[13px] text-white truncate">{me?.name || "…"}</span>
+            <span className="block text-[11px] text-white/40 capitalize truncate">{me?.role || ""}</span>
+          </span>
+          <ChevronDown size={15} className={`text-white/40 transition-transform ${menuOpen ? "rotate-180" : ""}`} />
         </button>
-        <ClinicFooter />
+        {menuOpen && (
+          <>
+            <div className="fixed inset-0 z-40" onClick={() => setMenuOpen(false)} />
+            <div className="absolute bottom-full left-3 right-3 mb-2 z-50 rounded-xl border border-line bg-surface text-ink shadow-panel overflow-hidden animate-pop">
+              <Link href="/account" onClick={() => { setMenuOpen(false); onNavigate?.(); }} className="flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-paper">
+                <UserRound size={15} className="text-muted" /> My account &amp; password
+              </Link>
+              <button onClick={toggle} className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm hover:bg-paper">
+                {theme === "dark" ? <Sun size={15} className="text-muted" /> : <Moon size={15} className="text-muted" />}
+                {theme === "dark" ? "Light mode" : "Dark mode"}
+              </button>
+              <button
+                onClick={() => { clearToken(); router.replace("/login"); }}
+                className="w-full flex items-center gap-2.5 px-4 py-2.5 text-sm text-danger hover:bg-paper border-t border-line"
+              >
+                <LogOut size={15} /> Sign out
+              </button>
+            </div>
+          </>
+        )}
       </div>
-    </>
+    </div>
+  );
+}
+
+function NewMenu({ me }: { me: any }) {
+  const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLDivElement>(null);
+  const canBill = me && ["admin", "receptionist"].includes(me.role);
+  const items = [
+    { href: "/appointments?new=1", label: "Appointment", hint: "Book a visit" },
+    { href: "/patients?new=1", label: "Patient", hint: "Register someone new" },
+    ...(canBill ? [{ href: "/billing?new=1", label: "Invoice", hint: "Bill and take payment" }] : []),
+  ];
+  return (
+    <div className="relative" ref={ref}>
+      <button
+        onClick={() => setOpen((o) => !o)}
+        aria-expanded={open}
+        className="h-9 pl-3 pr-3.5 rounded-lg bg-primary text-white text-sm font-medium flex items-center gap-1.5 hover:bg-primaryDark transition-colors"
+      >
+        <Plus size={16} strokeWidth={2.25} /> <span className="hidden sm:inline">New</span>
+      </button>
+      {open && (
+        <>
+          <div className="fixed inset-0 z-40" onClick={() => setOpen(false)} />
+          <div className="absolute right-0 mt-2 w-60 z-50 rounded-xl border border-line bg-surface shadow-panel overflow-hidden animate-pop py-1">
+            {items.map((it) => (
+              <Link key={it.href} href={it.href} onClick={() => setOpen(false)} className="block px-4 py-2.5 hover:bg-paper">
+                <span className="block text-sm text-ink font-medium">{it.label}</span>
+                <span className="block text-xs text-muted">{it.hint}</span>
+              </Link>
+            ))}
+          </div>
+        </>
+      )}
+    </div>
   );
 }
 
@@ -216,9 +199,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
   const router = useRouter();
   const [ready, setReady] = useState(false);
   const [me, setMe] = useState<any>(null);
-  const [branches, setBranches] = useState<any[]>([]);
   const [mobileOpen, setMobileOpen] = useState(false);
-  const [accountOpen, setAccountOpen] = useState(false);
   const { open: paletteOpen, setOpen: setPaletteOpen } = useCommandPalette();
   const { open: helpOpen, setOpen: setHelpOpen } = useShortcutsHelp();
 
@@ -227,7 +208,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
     let lastG = 0;
     function onKey(e: KeyboardEvent) {
       const t = e.target as HTMLElement;
-      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.isContentEditable)) return;
+      if (t && (t.tagName === "INPUT" || t.tagName === "TEXTAREA" || t.tagName === "SELECT" || t.isContentEditable)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const now = Date.now();
       if (e.key.toLowerCase() === "g") {
@@ -235,7 +216,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
         return;
       }
       if (now - lastG < 1200) {
-        const dest: Record<string, string> = { d: "/", p: "/patients", a: "/appointments", f: "/features" };
+        const dest: Record<string, string> = { t: "/", d: "/", p: "/patients", a: "/appointments", r: "/appointments", b: "/billing" };
         const to = dest[e.key.toLowerCase()];
         if (to) {
           e.preventDefault();
@@ -259,20 +240,19 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
     }
     setReady(true);
     // An expired/revoked token makes api.me() 401, and lib/api sends the
-    // browser back to /login on its own.
+    // browser back to /login on its own. Re-validating on every navigation
+    // catches a session revoked in another tab.
     api.me()
       .then((user) => {
         setMe(user);
-        if (user?.must_change_password && pathname !== "/change-password") {
-          router.replace("/change-password");
-        }
+        if (user?.must_change_password && pathname !== "/change-password") router.replace("/change-password");
       })
       .catch(() => {});
-    api.listBranches().then(setBranches).catch(() => {});
-    api.getClinicProfile().then(setClinic).catch(() => {});
-    // Re-validating on every navigation is deliberate: it catches a session
-    // revoked in another tab without waiting for the next failed request.
   }, [pathname, router, isPublic]);
+
+  useEffect(() => {
+    if (ready) api.getClinicProfile().then(setClinic).catch(() => {});
+  }, [ready]);
 
   useEffect(() => {
     setMobileOpen(false);
@@ -284,97 +264,54 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
   if (pathname === "/change-password") return <>{children}</>;
 
   return (
-    <div className="min-h-screen flex bg-paper">
+    <div className="min-h-screen bg-paper">
       <a href="#main-content" className="sr-only focusable">Skip to main content</a>
-      {/* Desktop sidebar — only on large screens; tablets use the drawer so the
-          page isn't squeezed by a fixed 16rem rail. */}
-      <aside className="w-64 shrink-0 bg-brandDark flex-col hidden lg:flex" aria-label="Primary navigation">
-        <SidebarContent pathname={pathname} branches={branches} me={me} />
+
+      <aside className="fixed inset-y-0 left-0 w-60 bg-brandDark hidden lg:block z-40" aria-label="Sidebar">
+        <Sidebar pathname={pathname} me={me} />
       </aside>
 
-      {/* Mobile/tablet drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-50 lg:hidden">
           <div className="absolute inset-0 bg-ink/50 backdrop-blur-sm animate-fade" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute left-0 top-0 bottom-0 w-64 bg-brandDark flex flex-col animate-in">
-            <SidebarContent pathname={pathname} branches={branches} me={me} onNavigate={() => setMobileOpen(false)} />
+          <aside className="absolute left-0 top-0 bottom-0 w-64 bg-brandDark animate-in" aria-label="Sidebar">
+            <Sidebar pathname={pathname} me={me} onNavigate={() => setMobileOpen(false)} />
           </aside>
         </div>
       )}
 
-      <div className="flex-1 flex flex-col min-w-0">
-        <header className="h-16 border-b border-line glass flex items-center justify-between px-4 md:px-6 gap-3 md:gap-4 shadow-sm sticky top-0 z-30">
+      <div className="lg:pl-60 flex flex-col min-h-screen">
+        <header className="h-16 border-b border-line glass flex items-center gap-3 px-4 md:px-8 sticky top-0 z-30">
           <button
             onClick={() => setMobileOpen(true)}
             aria-label="Open menu"
             className="lg:hidden w-9 h-9 rounded-lg border border-line flex items-center justify-center text-ink shrink-0"
           >
-            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><path d="M3 6h18M3 12h18M3 18h18" /></svg>
+            <Menu size={18} />
           </button>
 
           <button
             onClick={() => setPaletteOpen(true)}
-            className="flex-1 max-w-md flex items-center gap-2 border border-line rounded-lg px-4 py-2 text-sm bg-paper text-muted hover:border-primary/40 transition-colors"
+            className="flex-1 max-w-md flex items-center gap-2.5 border border-line rounded-lg px-3.5 h-9 text-sm bg-surface text-muted hover:border-clinical/40 transition-colors"
           >
-            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round"><circle cx="11" cy="11" r="7" /><path d="m21 21-4.3-4.3" /></svg>
-            <span className="flex-1 text-left truncate">Search patients, pages…</span>
-            <kbd className="hidden sm:inline text-[10px] border border-line rounded px-1.5 py-0.5">⌘K</kbd>
+            <Search size={15} />
+            <span className="flex-1 text-left truncate">Search patients or jump to…</span>
+            <kbd className="hidden sm:inline font-mono text-[10px] border border-line rounded px-1.5 py-0.5">Ctrl K</kbd>
           </button>
 
-          <div className="flex items-center gap-3">
-            <button
-              onClick={() => setHelpOpen(true)}
-              title="Keyboard shortcuts (press ?)"
-              aria-label="Keyboard shortcuts"
-              className="w-9 h-9 rounded-full border border-line hidden sm:flex items-center justify-center text-muted hover:text-ink hover:bg-paper transition-colors"
-            >
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"><circle cx="12" cy="12" r="10" /><path d="M9.09 9a3 3 0 0 1 5.83 1c0 2-3 3-3 3" /><path d="M12 17h.01" /></svg>
-            </button>
-            <ThemeToggle />
-            {me && (
-              <div className="text-right hidden sm:block">
-                <p className="text-sm font-medium text-ink">{me.name}</p>
-                <p className="text-xs text-muted capitalize">{me.role}</p>
-              </div>
-            )}
-            <div className="relative">
-              <button
-                onClick={() => setAccountOpen((o) => !o)}
-                aria-label="Account menu"
-                aria-expanded={accountOpen}
-                className="w-9 h-9 rounded-full bg-primary flex items-center justify-center text-white font-semibold text-sm shadow-card shrink-0 hover:bg-primaryDark transition-colors"
-              >
-                {me?.name ? me.name.charAt(0).toUpperCase() : "?"}
-              </button>
-              {accountOpen && (
-                <>
-                  <div className="fixed inset-0 z-40" onClick={() => setAccountOpen(false)} />
-                  <div className="absolute right-0 mt-2 w-56 z-50 rounded-xl border border-line bg-surface shadow-panel overflow-hidden animate-pop">
-                    <div className="px-4 py-3 border-b border-line">
-                      <p className="text-sm font-medium text-ink truncate">{me?.name || "Signed in"}</p>
-                      <p className="text-xs text-muted truncate">{me?.email || ""}</p>
-                      {me?.role && <p className="text-xs text-clinical capitalize mt-0.5">{me.role}</p>}
-                    </div>
-                    <Link href="/account" onClick={() => setAccountOpen(false)} className="block px-4 py-2.5 text-sm text-ink hover:bg-paper">
-                      My account &amp; password
-                    </Link>
-                    <Link href="/settings" onClick={() => setAccountOpen(false)} className="block px-4 py-2.5 text-sm text-ink hover:bg-paper">
-                      ⚙ Settings
-                    </Link>
-                    <button
-                      onClick={() => { clearToken(); router.replace("/login"); }}
-                      className="w-full text-left px-4 py-2.5 text-sm text-danger hover:bg-paper"
-                    >
-                      Sign out
-                    </button>
-                  </div>
-                </>
-              )}
-            </div>
-          </div>
+          <div className="flex-1" />
+          <button
+            onClick={() => setHelpOpen(true)}
+            title="Keyboard shortcuts (press ?)"
+            aria-label="Keyboard shortcuts"
+            className="w-9 h-9 rounded-lg hidden sm:flex items-center justify-center text-muted hover:text-ink hover:bg-surface transition-colors"
+          >
+            <CircleHelp size={18} strokeWidth={1.75} />
+          </button>
+          <NewMenu me={me} />
         </header>
 
-        <main id="main-content" className="flex-1 overflow-y-auto px-4 md:px-10 py-6 md:py-8 max-w-6xl mx-auto w-full">
+        <main id="main-content" className="flex-1 px-4 md:px-8 xl:px-10 py-6 md:py-8 w-full max-w-[1320px] mx-auto">
           {children}
         </main>
       </div>

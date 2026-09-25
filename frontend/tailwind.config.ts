@@ -24,12 +24,16 @@ const config: Config = {
         brandDarkLine: "rgba(255,255,255,0.08)",
       },
       fontFamily: {
-        serif: ["'Newsreader'", "ui-serif", "Georgia", "serif"],
-        sans: ["'Inter'", "ui-sans-serif", "system-ui", "sans-serif"],
+        // `serif` is kept as an alias for the display face so existing
+        // font-serif headings pick it up.
+        display: ["var(--font-display)", "ui-sans-serif", "system-ui", "sans-serif"],
+        serif: ["var(--font-display)", "ui-sans-serif", "system-ui", "sans-serif"],
+        sans: ["var(--font-sans)", "ui-sans-serif", "system-ui", "sans-serif"],
+        mono: ["var(--font-mono)", "ui-monospace", "SFMono-Regular", "monospace"],
       },
       boxShadow: {
-        card: "0 1px 2px rgba(16,24,40,0.04), 0 1px 3px rgba(16,24,40,0.06)",
-        panel: "-8px 0 24px rgba(16,24,40,0.08)",
+        card: "0 1px 2px rgba(20,32,30,0.04)",
+        panel: "0 18px 48px -16px rgba(20,32,30,0.22)",
       },
     },
   },
