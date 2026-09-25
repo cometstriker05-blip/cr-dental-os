@@ -5,7 +5,7 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BellRing, Building2, CalendarCheck, CalendarDays, ChartColumn, ChevronsUpDown, FlaskConical,
-  Hourglass, House, Keyboard, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
+  Hourglass, House, Keyboard, Lock, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
   Settings, Sun, UserCog, UserRound, Users, type LucideIcon,
 } from "lucide-react";
 import { clearToken, api } from "@/lib/api";
@@ -53,6 +53,14 @@ const NAV: { label?: string; items: NavItem[] }[] = [
     ],
   },
 ];
+
+/** Roles allowed on a page, taken from the same NAV entries that hide it from the menu. */
+function rolesFor(pathname: string): string[] | undefined {
+  for (const g of NAV) for (const it of g.items) {
+    if (it.roles && it.href !== "/" && (pathname === it.href || pathname.startsWith(it.href + "/"))) return it.roles;
+  }
+  return undefined;
+}
 
 function isActive(pathname: string, href: string) {
   if (href === "/") return pathname === "/";
@@ -332,7 +340,16 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
           </header>
 
           <main id="main-content" className="flex-1 w-full max-w-[1240px] mx-auto px-4 sm:px-6 lg:px-10 py-5 sm:py-7 lg:py-8">
-            {children}
+            {me && rolesFor(pathname) && !rolesFor(pathname)!.includes(me.role) ? (
+              <div className="flex flex-col items-center text-center py-24">
+                <Lock size={22} strokeWidth={1.5} className="text-faint mb-3" aria-hidden />
+                <p className="text-sm font-medium text-ink">This page isn&apos;t available for your role</p>
+                <p className="text-sm text-muted mt-1 max-w-sm">
+                  It&apos;s open to {rolesFor(pathname)!.map((r) => (r === "receptionist" ? "front desk" : `${r}s`)).join(" and ")}. Ask your clinic admin if you need access.
+                </p>
+                <Link href="/" className="mt-4 text-[13px] font-medium text-clinical hover:underline">Back to Today</Link>
+              </div>
+            ) : children}
           </main>
         </div>
       </div>

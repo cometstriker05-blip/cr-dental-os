@@ -31,7 +31,8 @@ the password straight away from **My account** (user menu, bottom-left), then fi
 and add each doctor's registration number from **Staff**.
 
 Optional: `python -m app.demo_seed` fills a *separate* demo database with three doctors, 60 patients
-and realistic history for sales demos. Never run it against the clinic's real database.
+and realistic history for sales demos. Before showing it, run `python -m app.demo_seed --today` so
+today's schedule looks like a live clinic day. Never run either against the clinic's real database.
 
 ## 3. Deploy the backend to Vercel
 
