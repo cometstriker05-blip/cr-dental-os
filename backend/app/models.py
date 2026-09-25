@@ -290,8 +290,10 @@ class Invoice(Base):
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
     patient = relationship("Patient", back_populates="invoices")
-    items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan")
-    payments = relationship("Payment", back_populates="invoice", cascade="all, delete-orphan")
+    # selectin: listing N invoices loads all their items/payments in one query
+    # each, not one query per invoice (which was N+1 round trips to the DB).
+    items = relationship("InvoiceItem", back_populates="invoice", cascade="all, delete-orphan", lazy="selectin")
+    payments = relationship("Payment", back_populates="invoice", cascade="all, delete-orphan", lazy="selectin")
 
 
 class TreatmentPlan(Base):
@@ -309,7 +311,7 @@ class TreatmentPlan(Base):
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
 
-    items = relationship("TreatmentPlanItem", back_populates="plan", cascade="all, delete-orphan")
+    items = relationship("TreatmentPlanItem", back_populates="plan", cascade="all, delete-orphan", lazy="selectin")
 
 
 class TreatmentPlanItem(Base):
@@ -414,7 +416,7 @@ class PurchaseOrder(Base):
     notes = Column(Text, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    items = relationship("PurchaseOrderItem", back_populates="purchase_order", cascade="all, delete-orphan")
+    items = relationship("PurchaseOrderItem", back_populates="purchase_order", cascade="all, delete-orphan", lazy="selectin")
 
 
 class PurchaseOrderItem(Base):
@@ -566,7 +568,7 @@ class RecallCampaign(Base):
     status = Column(Enum(RecallCampaignStatus), default=RecallCampaignStatus.DRAFT)
     created_at = Column(DateTime, default=datetime.utcnow)
 
-    targets = relationship("RecallCampaignTarget", back_populates="campaign", cascade="all, delete-orphan")
+    targets = relationship("RecallCampaignTarget", back_populates="campaign", cascade="all, delete-orphan", lazy="selectin")
 
 
 class RecallCampaignTarget(Base):

@@ -116,7 +116,29 @@ async function upload<T>(path: string, formData: FormData): Promise<T> {
   return res.json();
 }
 
+/** Authenticated file download (CSV exports) — a plain link can't send the token. */
+export async function downloadFile(path: string, filename: string) {
+  const token = getToken();
+  const res = await fetchWithTimeout(`${API_BASE}${path}`, {
+    headers: token ? { Authorization: `Bearer ${token}` } : {},
+  }, 120_000);
+  if (!res.ok) {
+    if (res.status === 401 && token) handleExpiredSession();
+    await throwForResponse(res);
+  }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a");
+  a.href = url;
+  a.download = filename;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(url), 5000);
+}
+
 export const api = {
+  reportSummary: (params: Record<string, string>) =>
+    request<any>(`/reports/summary?${new URLSearchParams(params).toString()}`),
   login: (email: string, password: string) =>
     request<{ access_token: string; user: any }>("/auth/login", {
       method: "POST",
