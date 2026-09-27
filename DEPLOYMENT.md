@@ -25,8 +25,9 @@ export DATABASE_URL="postgresql://postgres:[YOUR-PASSWORD]@db.[PROJECT-REF].supa
 python -m app.seed
 ```
 
-This creates all tables and prints the admin login (`admin@dentalclinicos.com`). Sign in and change
-the password straight away from **My account** (user menu, bottom-left), then fill in
+This creates all tables, marks the database as up to date, and prints the admin email with a random
+one-time password (pass your own email as an argument to use it instead). Sign in with it once, choose
+your own password when asked, then fill in
 **Settings → Clinic profile** (address, phone, GSTIN) — it prints on invoices and prescriptions —
 and add each doctor's registration number from **Staff**.
 

@@ -10,5 +10,8 @@
       "path": "/api/voice/cron/process-schedules",
       "schedule": "0 8 * * *"
     }
+  ],
+  "regions": [
+    "bom1"
   ]
 }
