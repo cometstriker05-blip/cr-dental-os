@@ -6,6 +6,7 @@ import { Eraser, Undo2 } from "lucide-react";
 import PageHeader from "@/components/PageHeader";
 import { Button } from "@/components/ui/button";
 import { api } from "@/lib/api";
+import { AI_ENABLED } from "@/lib/config";
 import ScribbleCanvas, { type ScribbleCanvasHandle } from "@/components/ScribbleCanvas";
 import { useToast } from "@/components/Toast";
 
@@ -126,6 +127,8 @@ export default function ScribblePage() {
       let data: Extracted;
       let offline = false;
       try {
+        // With AI switched off there's no key on the server; skip the round trip.
+        if (!AI_ENABLED) throw new Error("AI not configured");
         data = await api.readScribble(blob);
       } catch (serverErr: any) {
         // No AI key configured (or the AI call failed) — fall back to the
