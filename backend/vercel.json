@@ -13,5 +13,11 @@
   ],
   "regions": [
     "bom1"
+  ],
+  "rewrites": [
+    {
+      "source": "/(.*)",
+      "destination": "/api/index"
+    }
   ]
 }
