@@ -42,3 +42,10 @@ def with_patient_names(
 def doctor_names(db: Session, ids: Iterable[str]) -> dict:
     ids = {i for i in ids if i}
     return {u.id: u.name for u in db.query(models.User).filter(models.User.id.in_(ids))} if ids else {}
+
+
+def contains_pattern(term: str) -> str:
+    """A LIKE pattern matching `term` anywhere, with % and _ taken literally
+    (so searching "50%" or "a_b" doesn't match everything). Use with escape="\\"."""
+    escaped = term.replace("\\", "\\\\").replace("%", "\\%").replace("_", "\\_")
+    return f"%{escaped}%"

@@ -75,3 +75,12 @@ def test_timeline_includes_note_author(client, db, doctor, patient):
 
 def test_blank_name_rejected(client, admin_headers):
     assert client.post("/api/patients", headers=admin_headers, json={"full_name": "  ", "phone": "9"}).status_code == 400
+
+
+def test_search_treats_percent_and_underscore_literally(client, admin_headers, patient):
+    # A bare % or _ used to act as a wildcard and match every patient.
+    for term in ("%", "%%%", "_"):
+        r = client.get("/api/patients", headers=admin_headers, params={"search": term})
+        assert r.status_code == 200 and r.json() == [], term
+    assert client.get("/api/patients", headers=admin_headers, params={"search": patient.full_name[:4]}).json()
+    assert client.get("/api/billing/invoices", headers=admin_headers, params={"search": "%"}).json() == []

@@ -9,6 +9,7 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app.enrich import contains_pattern
 from app import models, schemas
 from app.auth import get_current_user, require_roles
 from app.clock import clinic_today, clinic_day_bounds_utc
@@ -163,11 +164,11 @@ def list_invoices(
     if outstanding:
         q = q.filter(models.Invoice.status.in_([models.InvoiceStatus.UNPAID, models.InvoiceStatus.PARTIALLY_PAID]))
     if search and search.strip():
-        like = f"%{search.strip()}%"
+        like = contains_pattern(search.strip())
         q = q.join(models.Patient, models.Patient.id == models.Invoice.patient_id).filter(or_(
-            models.Invoice.invoice_number.ilike(like),
-            models.Patient.full_name.ilike(like),
-            models.Patient.phone.ilike(like),
+            models.Invoice.invoice_number.ilike(like, escape="\\"),
+            models.Patient.full_name.ilike(like, escape="\\"),
+            models.Patient.phone.ilike(like, escape="\\"),
         ))
     if date_from:
         q = q.filter(models.Invoice.created_at >= clinic_day_bounds_utc(date_from)[0])

@@ -8,6 +8,7 @@ from sqlalchemy.orm import Session
 from sqlalchemy import func, or_
 
 from app.database import get_db
+from app.enrich import contains_pattern
 from app import models, schemas
 from app.auth import get_current_user, require_roles
 from app.clock import clinic_now
@@ -48,9 +49,9 @@ def list_patients(
     q = db.query(models.Patient)
     if search and search.strip():
         term = search.strip()
-        like = f"%{term}%"
+        like = contains_pattern(term)
         digits = "".join(ch for ch in term if ch.isdigit())
-        conditions = [models.Patient.full_name.ilike(like), models.Patient.phone.ilike(like)]
+        conditions = [models.Patient.full_name.ilike(like, escape="\\"), models.Patient.phone.ilike(like, escape="\\")]
         if len(digits) >= 4 and digits != term:
             # "98400 12345" should still find 9840012345.
             conditions.append(models.Patient.phone.ilike(f"%{digits}%"))
