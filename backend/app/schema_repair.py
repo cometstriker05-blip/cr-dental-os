@@ -33,6 +33,8 @@ _INTEGRATION_PROVIDER_VALUES = [
 ]
 
 # Additive column fixes (safe against live data).
+from app.db_indexes import HOT_PATH_INDEXES  # noqa: E402
+
 _COLUMN_STATEMENTS = [
     "ALTER TABLE patients ADD COLUMN IF NOT EXISTS chief_complaint VARCHAR",
     "ALTER TABLE branches ADD COLUMN IF NOT EXISTS is_headquarters BOOLEAN NOT NULL DEFAULT false",
@@ -48,7 +50,7 @@ _COLUMN_STATEMENTS = [
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS qualification VARCHAR",
     "ALTER TABLE users ADD COLUMN IF NOT EXISTS registration_number VARCHAR",
     "ALTER TABLE clinic_profile ADD COLUMN IF NOT EXISTS fee_schedule JSON",
-]
+] + [f"CREATE INDEX IF NOT EXISTS {name} ON {table} ({cols})" for name, table, cols in HOT_PATH_INDEXES]
 
 _EXPECTED_TABLES = ["treatment_plans", "treatment_plan_items", "patient_documents", "clinic_profile"]
 

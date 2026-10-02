@@ -54,7 +54,7 @@ function Section({ title, action, children, className = "" }: { title: React.Rea
   return (
     <section className={`border border-line rounded-xl bg-surface ${className}`}>
       <div className="flex items-center justify-between gap-3 px-4 h-12 border-b border-line">
-        <h3 className="text-sm font-semibold text-ink">{title}</h3>
+        <h2 className="text-sm font-semibold text-ink">{title}</h2>
         {action}
       </div>
       <div className="p-4">{children}</div>
@@ -418,7 +418,7 @@ export default function PatientDetailPage() {
         <div className="space-y-6">
           <div className="border border-line rounded-xl bg-surface p-4 sm:p-5">
             <div className="flex flex-wrap items-baseline justify-between gap-2 mb-4">
-              <h3 className="text-sm font-semibold text-ink">Tooth chart</h3>
+              <h2 className="text-sm font-semibold text-ink">Tooth chart</h2>
               <p className="text-xs text-muted">FDI numbering. Click a tooth to record a finding.</p>
             </div>
             <Odontogram chartEntries={chart} onToothClick={openToothPanel} selectedTooth={panelOpen ? selectedTooth : null} />
@@ -441,7 +441,7 @@ export default function PatientDetailPage() {
 
           <div className="border border-line rounded-xl bg-surface p-4 sm:p-5">
             <div className="flex items-center justify-between mb-4">
-              <h3 className="text-sm font-semibold text-ink">Notes &amp; prescriptions</h3>
+              <h2 className="text-sm font-semibold text-ink">Notes &amp; prescriptions</h2>
               <Button size="sm" onClick={() => setShowNoteForm(true)}><Plus size={15} /> New note</Button>
             </div>
             {notes.length === 0 && <p className="text-sm text-muted">No consultation notes yet.</p>}
@@ -485,7 +485,7 @@ export default function PatientDetailPage() {
               <div key={pl.id} className="border border-line rounded-xl bg-surface p-4 sm:p-5">
                 <div className="flex items-start justify-between mb-3 gap-3">
                   <div>
-                    <h3 className="text-sm font-semibold text-ink">{pl.title}</h3>
+                    <h2 className="text-sm font-semibold text-ink">{pl.title}</h2>
                     <p className="text-xs text-muted mt-0.5">{formatDate(pl.created_at)}{pl.notes ? ` · ${pl.notes}` : ""}</p>
                   </div>
                   <select aria-label="Plan status" value={pl.status} onChange={(e) => setPlanStatus(pl.id, e.target.value)}

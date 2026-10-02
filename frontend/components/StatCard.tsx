@@ -41,7 +41,7 @@ export default function StatCard({
   const base = "block border border-line rounded-xl bg-surface px-4 py-3.5";
   if (href) {
     return (
-      <Link href={href} className={`${base} group hover:border-lineStrong hover:bg-paper/40`} aria-label={`${label}: ${value}`}>
+      <Link href={href} className={`${base} group hover:border-lineStrong hover:bg-paper/40`}>
         {inner}
       </Link>
     );

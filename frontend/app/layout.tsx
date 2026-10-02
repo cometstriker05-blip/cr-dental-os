@@ -17,6 +17,7 @@ export const viewport: Viewport = {
 export const metadata: Metadata = {
   title: "CR Dental Care",
   description: "Practice software for CR Dental Care, Chennai",
+  robots: { index: false, follow: false },
 };
 
 // Applied before hydration to avoid a flash of the wrong theme.

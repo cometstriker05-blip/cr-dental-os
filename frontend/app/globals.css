@@ -18,7 +18,7 @@
   --color-line: 232 232 228;      /* #E8E8E4 hairline */
   --color-lineStrong: 214 214 209;
   --color-muted: 107 107 102;     /* #6B6B66 secondary text */
-  --color-faint: 154 154 148;     /* tertiary text, placeholders */
+  --color-faint: 112 112 105;     /* tertiary text, placeholders: 4.5:1 on the canvas */
   --color-primary: 28 28 26;      /* primary actions are ink */
   --color-primaryDark: 58 58 54;
   --color-onPrimary: 255 255 255;
@@ -26,7 +26,7 @@
   --color-clinical: 13 110 102;   /* #0D6E66 teal — selection, links, focus */
   --color-accent: 166 104 40;
   --color-success: 21 128 61;
-  --color-warning: 180 110 0;
+  --color-warning: 150 90 0;      /* 5:1 on white for small amber text */
   --color-danger: 200 40 50;
   --color-brandDark: 28 28 26;
 }
@@ -38,7 +38,7 @@
   --color-line: 44 44 41;
   --color-lineStrong: 62 62 58;
   --color-muted: 160 160 153;
-  --color-faint: 112 112 106;
+  --color-faint: 140 140 133;
   --color-primary: 236 236 232;
   --color-primaryDark: 205 205 200;
   --color-onPrimary: 24 24 22;
