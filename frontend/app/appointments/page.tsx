@@ -211,43 +211,49 @@ function AppointmentsInner() {
       />
 
       <div className="flex flex-wrap items-center gap-2 mb-4">
-        <Button variant="outline" onClick={() => setDay(new Date())} disabled={isToday && view === "day"}>Today</Button>
-        <div className="flex items-center">
-          <Button variant="ghost" size="icon" onClick={() => setDay((d) => addDays(d, view === "week" ? -7 : -1))} aria-label={view === "week" ? "Previous week" : "Previous day"}><ChevronLeft size={18} /></Button>
-          <Button variant="ghost" size="icon" onClick={() => setDay((d) => addDays(d, view === "week" ? 7 : 1))} aria-label={view === "week" ? "Next week" : "Next day"}><ChevronRight size={18} /></Button>
+        <div className="flex items-center gap-2 min-w-0 w-full sm:w-auto">
+          <Button variant="outline" onClick={() => setDay(new Date())} disabled={isToday && view === "day"}>Today</Button>
+          <div className="flex items-center">
+            <Button variant="ghost" size="icon" onClick={() => setDay((d) => addDays(d, view === "week" ? -7 : -1))} aria-label={view === "week" ? "Previous week" : "Previous day"}><ChevronLeft size={18} /></Button>
+            <Button variant="ghost" size="icon" onClick={() => setDay((d) => addDays(d, view === "week" ? 7 : 1))} aria-label={view === "week" ? "Next week" : "Next day"}><ChevronRight size={18} /></Button>
+          </div>
+          <label className="relative flex items-center gap-2 min-w-0 cursor-pointer rounded-md px-1.5 h-8 hover:bg-ink/[0.04]">
+            <span className="text-[15px] font-semibold text-ink truncate">
+              {view === "day"
+                ? day.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
+                : `${rangeStart.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} – ${addDays(rangeStart, 6).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`}
+            </span>
+            <input
+              type="date"
+              aria-label="Go to date"
+              value={dateKey(day)}
+              onChange={(e) => {
+                const [y, m, d] = e.target.value.split("-").map(Number);
+                if (y && m && d) setDay(new Date(y, m - 1, d));
+              }}
+              onClick={(e) => (e.currentTarget as any).showPicker?.()}
+              className="absolute inset-0 opacity-0 cursor-pointer"
+            />
+          </label>
         </div>
-        <label className="relative flex items-center gap-2 cursor-pointer rounded-md px-1.5 h-8 hover:bg-ink/[0.04]">
-          <span className="text-[15px] font-semibold text-ink">
-            {view === "day"
-              ? day.toLocaleDateString("en-IN", { weekday: "long", day: "numeric", month: "long" })
-              : `${rangeStart.toLocaleDateString("en-IN", { day: "numeric", month: "short" })} – ${addDays(rangeStart, 6).toLocaleDateString("en-IN", { day: "numeric", month: "short", year: "numeric" })}`}
-          </span>
-          <input
-            type="date"
-            aria-label="Go to date"
-            value={dateKey(day)}
-            onChange={(e) => {
-              const [y, m, d] = e.target.value.split("-").map(Number);
-              if (y && m && d) setDay(new Date(y, m - 1, d));
-            }}
-            onClick={(e) => (e.currentTarget as any).showPicker?.()}
-            className="absolute inset-0 opacity-0 cursor-pointer"
-          />
-        </label>
-        <div className="flex-1" />
-        {doctors.length > 1 && (
-          <select
-            aria-label="Filter by doctor"
-            value={doctorFilter}
-            onChange={(e) => setDoctorFilter(e.target.value)}
-            className="text-[13px] border rounded-md px-2.5 h-8 bg-surface text-ink"
-          >
-            <option value="all">All doctors</option>
-            {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
-          </select>
-        )}
-        <Segmented label="Calendar view" value={view} onChange={setView} options={[["day", "Day"], ["week", "Week"]]} />
-        <Button variant="outline" size="icon" title="Print day sheet" aria-label="Print day sheet" onClick={() => printDaySheet(day, dayAppts)}><Printer size={16} /></Button>
+        {/* On phones date and controls each get a fixed row, so neither the
+            doctor filter arriving nor the web font swapping in can re-wrap
+            the toolbar and push the calendar down. */}
+        <div className="flex items-center gap-2 w-full sm:w-auto sm:ml-auto">
+          {doctors.length > 1 && (
+            <select
+              aria-label="Filter by doctor"
+              value={doctorFilter}
+              onChange={(e) => setDoctorFilter(e.target.value)}
+              className="text-[13px] border rounded-md px-2.5 h-8 bg-surface text-ink"
+            >
+              <option value="all">All doctors</option>
+              {doctors.map((d) => <option key={d.id} value={d.id}>{d.name}</option>)}
+            </select>
+          )}
+          <Segmented label="Calendar view" value={view} onChange={setView} options={[["day", "Day"], ["week", "Week"]]} />
+          <Button variant="outline" size="icon" title="Print day sheet" aria-label="Print day sheet" onClick={() => printDaySheet(day, dayAppts)}><Printer size={16} /></Button>
+        </div>
       </div>
 
       {doctors.length === 0 && !loading && (
@@ -259,7 +265,7 @@ function AppointmentsInner() {
 
       {view === "day" && (
         <>
-          <div className="flex flex-wrap gap-x-5 gap-y-1 mb-3 text-[13px]">
+          <div className="flex gap-x-3.5 sm:gap-x-5 mb-3 text-[13px] whitespace-nowrap overflow-x-auto">
             {[
               ["Booked", counts.total, "text-ink"],
               ["Waiting", counts.waiting, "text-warning"],

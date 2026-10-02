@@ -191,16 +191,17 @@ export default function TodayPage() {
                     const end = new Date(a.end_time);
                     const isNow = start <= now && end > now && !["completed", "cancelled", "no_show"].includes(a.status);
                     const step = NEXT[a.status];
+                    // Cancelled / no-show: struck out and greyed, not faded, so it stays readable.
                     const dim = ["cancelled", "no_show"].includes(a.status);
                     return (
-                      <li key={a.id} className={`relative flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3 ${dim ? "opacity-50" : ""}`}>
+                      <li key={a.id} className={`relative flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3`}>
                         {isNow && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-clinical" title="Happening now" />}
                         <div className="w-[4.25rem] sm:w-[4.75rem] shrink-0">
-                          <p className={`tabular-nums text-sm font-medium whitespace-nowrap ${isNow ? "text-clinical" : "text-ink"}`}>{formatTime(a.start_time)}</p>
+                          <p className={`tabular-nums text-sm font-medium whitespace-nowrap ${dim ? "text-muted line-through" : isNow ? "text-clinical" : "text-ink"}`}>{formatTime(a.start_time)}</p>
                           <p className="tabular-nums text-xs text-faint">{Math.round((end.getTime() - start.getTime()) / 60000)} min</p>
                         </div>
                         <div className="flex-1 min-w-0">
-                          <Link href={`/patients/${a.patient_id}`} className="text-sm font-medium text-ink hover:underline underline-offset-2 truncate block">{a.patient_name}</Link>
+                          <Link href={`/patients/${a.patient_id}`} className={`text-sm font-medium hover:underline underline-offset-2 truncate block ${dim ? "text-muted" : "text-ink"}`}>{a.patient_name}</Link>
                           <p className="text-xs text-muted truncate">{[a.reason, a.doctor_name].filter(Boolean).join(" · ") || "Appointment"}</p>
                           <div className="sm:hidden mt-1"><StatusBadge status={a.status} /></div>
                         </div>
