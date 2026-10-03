@@ -164,7 +164,7 @@ def test_gemini_connection(db: Session) -> None:
         )
     except Exception as e:
         raise NotificationError(f"Gemini API connection failed: {e}")
-    if resp.status_code == 404 and model != FALLBACK_GEMINI_MODEL:
+    if resp.status_code in (404, 429, 500, 503) and model != FALLBACK_GEMINI_MODEL:
         resp = requests.post(
             url.replace(model, FALLBACK_GEMINI_MODEL),
             json={"contents": [{"parts": [{"text": "Reply with just: OK"}]}]},
@@ -207,7 +207,12 @@ def _claude_extract(api_key: str, image_bytes: bytes, media_type: str, prompt: s
 
 
 def _model_unavailable(error: str) -> bool:
-    return "error 404" in error or "not found" in error.lower() or "is not supported" in error
+    """Worth trying the fallback model: the preferred one is missing, busy
+    (free-tier 503 "high demand"), out of quota or erroring. A bad key (400 /
+    401 / 403) would fail on the fallback too, so that isn't retried."""
+    lowered = error.lower()
+    return any(code in error for code in ("error 404", "error 429", "error 500", "error 503")) or any(
+        hint in lowered for hint in ("not found", "is not supported", "unavailable", "high demand", "resource_exhausted"))
 
 
 def _gemini_extract(api_key: str, model: str, image_bytes: bytes, media_type: str, prompt: str) -> dict:

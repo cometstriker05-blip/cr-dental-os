@@ -58,14 +58,24 @@ def test_falls_back_when_preferred_model_is_unavailable(monkeypatch, gemini_only
     assert document_scan.FALLBACK_GEMINI_MODEL in urls[-1]
 
 
-def test_other_errors_are_reported_not_retried(monkeypatch, gemini_only):
+def test_busy_model_falls_back(monkeypatch, gemini_only):
+    def post(url, json, headers, timeout):
+        if document_scan.DEFAULT_GEMINI_MODEL in url:
+            return FakeResponse(503, {"error": {"code": 503, "message": "This model is currently experiencing high demand.", "status": "UNAVAILABLE"}})
+        return reply({"full_name": "Divya S"})
+
+    monkeypatch.setattr(document_scan.requests, "post", post)
+    assert document_scan._vision_extract(None, b"img", "image/png", "p", "Reading") == {"full_name": "Divya S"}
+
+
+def test_bad_key_is_reported_not_retried(monkeypatch, gemini_only):
     urls = []
 
     def post(url, json, headers, timeout):
         urls.append(url)
-        return FakeResponse(429, {"error": {"message": "quota exceeded"}})
+        return FakeResponse(400, {"error": {"message": "API key not valid. Please pass a valid API key.", "status": "INVALID_ARGUMENT"}})
 
     monkeypatch.setattr(document_scan.requests, "post", post)
-    with pytest.raises(NotificationError, match="429"):
+    with pytest.raises(NotificationError, match="400"):
         document_scan._vision_extract(None, b"img", "image/png", "p", "Reading")
     assert len(urls) == 1
