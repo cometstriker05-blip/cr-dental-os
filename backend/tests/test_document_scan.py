@@ -55,7 +55,7 @@ def test_falls_back_when_preferred_model_is_unavailable(monkeypatch, gemini_only
 
     monkeypatch.setattr(document_scan.requests, "post", post)
     assert document_scan._vision_extract(None, b"img", "image/png", "p", "Reading") == {"full_name": "Arun K"}
-    assert document_scan.FALLBACK_GEMINI_MODEL in urls[-1]
+    assert document_scan.FALLBACK_GEMINI_MODELS[0] in urls[-1]
 
 
 def test_busy_model_falls_back(monkeypatch, gemini_only):
@@ -79,3 +79,18 @@ def test_bad_key_is_reported_not_retried(monkeypatch, gemini_only):
     with pytest.raises(NotificationError, match="400"):
         document_scan._vision_extract(None, b"img", "image/png", "p", "Reading")
     assert len(urls) == 1
+
+
+def test_walks_the_whole_chain_when_models_are_busy(monkeypatch, gemini_only):
+    urls = []
+    last = document_scan.FALLBACK_GEMINI_MODELS[-1]
+
+    def post(url, json, headers, timeout):
+        urls.append(url)
+        if last in url:
+            return reply({"full_name": "Lakshmi N"})
+        return FakeResponse(503, {"error": {"code": 503, "message": "high demand", "status": "UNAVAILABLE"}})
+
+    monkeypatch.setattr(document_scan.requests, "post", post)
+    assert document_scan._vision_extract(None, b"img", "image/png", "p", "Reading") == {"full_name": "Lakshmi N"}
+    assert len(urls) == 1 + len(document_scan.FALLBACK_GEMINI_MODELS)

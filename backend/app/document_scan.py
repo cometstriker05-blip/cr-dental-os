@@ -88,9 +88,15 @@ Rules:
 
 
 DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
-# Used when the preferred model isn't offered to this key (404 / not found),
-# so a model retirement or regional gap degrades instead of breaking.
-FALLBACK_GEMINI_MODEL = "gemini-2.5-flash"
+# Tried in order when the preferred model is busy (free-tier 503s are common),
+# out of quota or not offered to this key, so one model's bad moment doesn't
+# drop the clinic to the offline reader. All are on the free tier; older
+# models such as gemini-2.5-flash are refused to keys created after mid-2026.
+FALLBACK_GEMINI_MODELS = ("gemini-3.7-flash", "gemini-3.5-flash-lite")
+
+
+def _model_chain(model: str) -> list[str]:
+    return [model] + [m for m in FALLBACK_GEMINI_MODELS if m != model]
 
 
 def _stored_config(db: Session, provider) -> dict | None:
@@ -154,23 +160,18 @@ def test_gemini_connection(db: Session) -> None:
     api_key, model = _get_gemini(db)
     if not api_key:
         raise NotificationError("No Gemini API key saved yet.")
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
-    try:
-        resp = requests.post(
-            url,
-            json={"contents": [{"parts": [{"text": "Reply with just: OK"}]}]},
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            timeout=30,
-        )
-    except Exception as e:
-        raise NotificationError(f"Gemini API connection failed: {e}")
-    if resp.status_code in (404, 429, 500, 503) and model != FALLBACK_GEMINI_MODEL:
-        resp = requests.post(
-            url.replace(model, FALLBACK_GEMINI_MODEL),
-            json={"contents": [{"parts": [{"text": "Reply with just: OK"}]}]},
-            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
-            timeout=30,
-        )
+    for candidate in _model_chain(model):
+        try:
+            resp = requests.post(
+                f"https://generativelanguage.googleapis.com/v1beta/models/{candidate}:generateContent",
+                json={"contents": [{"parts": [{"text": "Reply with just: OK"}]}]},
+                headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+                timeout=30,
+            )
+        except Exception as e:
+            raise NotificationError(f"Gemini API connection failed: {e}")
+        if resp.status_code not in (404, 429, 500, 503):
+            break
     if resp.status_code != 200:
         raise NotificationError(f"Gemini API error {resp.status_code}: {resp.text[:200]}")
 
@@ -274,12 +275,13 @@ def _vision_extract(db: Session, image_bytes: bytes, media_type: str, prompt: st
 
     if gemini_key:
         try:
-            try:
-                return _gemini_extract(gemini_key, gemini_model, image_bytes, media_type, prompt)
-            except NotificationError as e:
-                if gemini_model == FALLBACK_GEMINI_MODEL or not _model_unavailable(str(e)):
-                    raise
-                return _gemini_extract(gemini_key, FALLBACK_GEMINI_MODEL, image_bytes, media_type, prompt)
+            chain = _model_chain(gemini_model)
+            for i, candidate in enumerate(chain):
+                try:
+                    return _gemini_extract(gemini_key, candidate, image_bytes, media_type, prompt)
+                except NotificationError as e:
+                    if i == len(chain) - 1 or not _model_unavailable(str(e)):
+                        raise
         except NotificationError as e:
             errors.append(str(e))
         except json.JSONDecodeError as e:
