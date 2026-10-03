@@ -229,7 +229,8 @@ const SECRET_FIELDS = new Set(["password", "auth_token", "key_secret", "api_key"
 
 // Providers that validate via a read-only API check rather than sending a
 // real message/call to a recipient (no test_recipient input needed).
-const NO_RECIPIENT_PROVIDERS = new Set(["anthropic", "voice_ai"]);
+// Services that are checked by calling them, not by messaging someone.
+const NO_RECIPIENT_PROVIDERS = new Set(["anthropic", "gemini", "voice_ai"]);
 
 function ProviderCard({
   provider,

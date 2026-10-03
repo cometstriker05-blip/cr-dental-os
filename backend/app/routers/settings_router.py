@@ -144,6 +144,11 @@ def test_integration(
             test_voice_ai_connection(db)
         else:
             raise HTTPException(status_code=400, detail=f"No test available for {provider.value}")
-        return schemas.IntegrationTestResult(success=True, message="Test message sent successfully")
+        sends_message = provider in (
+            models.IntegrationProvider.SMTP, models.IntegrationProvider.TWILIO_SMS, models.IntegrationProvider.TWILIO_WHATSAPP,
+        )
+        return schemas.IntegrationTestResult(
+            success=True, message="Test message sent successfully" if sends_message else "Connected: the service answered with this key",
+        )
     except notifications.NotificationError as e:
         return schemas.IntegrationTestResult(success=False, message=str(e))
