@@ -1,3 +1,4 @@
+import hmac
 import os
 from datetime import datetime, timedelta
 from typing import List, Optional
@@ -316,12 +317,24 @@ def _queue_payment_reminders(db: Session) -> int:
     return queued
 
 
+def _cron_authorized(request: Request) -> bool:
+    """Vercel Cron sends `Authorization: Bearer $CRON_SECRET`; other schedulers
+    may send `X-Cron-Secret`. With no CRON_SECRET configured nothing gets in:
+    comparing a missing header to a missing setting used to let anyone run it."""
+    expected = os.getenv("CRON_SECRET")
+    if not expected:
+        return False
+    auth = request.headers.get("authorization", "")
+    given = auth[7:] if auth.lower().startswith("bearer ") else request.headers.get("x-cron-secret", "")
+    return hmac.compare_digest(given.encode(), expected.encode())
+
+
 @router.api_route("/cron/process-schedules", methods=["GET", "POST"])
 def process_schedules(request: Request, db: Session = Depends(get_db)):
     """Vercel Cron sends GET requests; POST is also accepted for manual/curl
     testing and for external schedulers (GitHub Actions, cron-job.org) that
     prefer POST."""
-    if request.headers.get("x-cron-secret") != os.getenv("CRON_SECRET"):
+    if not _cron_authorized(request):
         raise HTTPException(status_code=401, detail="Invalid or missing cron secret")
 
     _queue_payment_reminders(db)

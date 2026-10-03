@@ -12,6 +12,7 @@ Credentials follow the same self-service pattern as notifications.py:
   1. The encrypted IntegrationConfig row (Settings -> Integrations -> Voice AI).
   2. VAPI_API_KEY env var as a fallback.
 """
+import hmac
 import os
 from datetime import datetime, timezone
 from typing import Optional
@@ -150,7 +151,7 @@ def verify_webhook_signature(secret_header_value: Optional[str], expected_secret
     """
     if not secret_header_value or not expected_secret:
         return False
-    return secret_header_value == expected_secret
+    return hmac.compare_digest(secret_header_value.encode(), expected_secret.encode())
 
 
 def utcnow() -> datetime:

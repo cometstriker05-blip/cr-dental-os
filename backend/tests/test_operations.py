@@ -118,3 +118,15 @@ def test_accepting_a_plan_makes_it_billable(client, admin_headers, patient):
     inv = client.post(f"/api/treatment-plans/{plan['id']}/convert-to-invoice", headers=admin_headers)
     assert inv.status_code == 200, inv.text
     assert inv.json()["total"] == 14500
+
+
+def test_cron_endpoint_refuses_without_a_configured_secret(client, monkeypatch):
+    path = "/api/voice/cron/process-schedules"
+    monkeypatch.delenv("CRON_SECRET", raising=False)
+    # No secret configured must mean nobody gets in, not everybody.
+    assert client.get(path).status_code == 401
+    monkeypatch.setenv("CRON_SECRET", "s3cret-value")
+    assert client.get(path).status_code == 401
+    assert client.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 401
+    assert client.get(path, headers={"Authorization": "Bearer s3cret-value"}).status_code == 200
+    assert client.post(path, headers={"X-Cron-Secret": "s3cret-value"}).status_code == 200
