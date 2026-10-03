@@ -7,7 +7,7 @@ const csp = [
   "default-src 'self'",
   "script-src 'self' 'unsafe-inline' 'wasm-unsafe-eval' blob: https://cdn.jsdelivr.net",
   "worker-src 'self' blob: https://cdn.jsdelivr.net",
-  "connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com",
+  "connect-src 'self' https://cdn.jsdelivr.net https://tessdata.projectnaptha.com https://*.ingest.sentry.io https://*.ingest.us.sentry.io https://*.ingest.de.sentry.io",
   "style-src 'self' 'unsafe-inline'",
   "img-src 'self' data: blob: https:",
   "font-src 'self' data:",

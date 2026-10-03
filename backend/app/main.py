@@ -3,6 +3,7 @@ import os
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
+from app.observability import init_sentry
 from app.database import Base, engine
 from app.audit import AuditLogMiddleware
 from app.routers import (
@@ -22,6 +23,8 @@ from app.routers import (
 # set AUTO_CREATE_SCHEMA=false (or just leave it unset) in Vercel's env vars.
 if os.getenv("AUTO_CREATE_SCHEMA", "true").lower() == "true":
     Base.metadata.create_all(bind=engine)
+
+init_sentry()
 
 # The interactive API docs are a map of every endpoint; handy locally, but
 # nobody needs them on the hosted API (Vercel sets VERCEL=1).
