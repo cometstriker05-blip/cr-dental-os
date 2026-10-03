@@ -87,7 +87,10 @@ Rules:
 """
 
 
-DEFAULT_GEMINI_MODEL = "gemini-2.5-flash"
+DEFAULT_GEMINI_MODEL = "gemini-3.8-flash"
+# Used when the preferred model isn't offered to this key (404 / not found),
+# so a model retirement or regional gap degrades instead of breaking.
+FALLBACK_GEMINI_MODEL = "gemini-2.5-flash"
 
 
 def _stored_config(db: Session, provider) -> dict | None:
@@ -161,6 +164,13 @@ def test_gemini_connection(db: Session) -> None:
         )
     except Exception as e:
         raise NotificationError(f"Gemini API connection failed: {e}")
+    if resp.status_code == 404 and model != FALLBACK_GEMINI_MODEL:
+        resp = requests.post(
+            url.replace(model, FALLBACK_GEMINI_MODEL),
+            json={"contents": [{"parts": [{"text": "Reply with just: OK"}]}]},
+            headers={"x-goog-api-key": api_key, "Content-Type": "application/json"},
+            timeout=30,
+        )
     if resp.status_code != 200:
         raise NotificationError(f"Gemini API error {resp.status_code}: {resp.text[:200]}")
 
@@ -196,6 +206,10 @@ def _claude_extract(api_key: str, image_bytes: bytes, media_type: str, prompt: s
     return _parse_json_reply(response.content[0].text)
 
 
+def _model_unavailable(error: str) -> bool:
+    return "error 404" in error or "not found" in error.lower() or "is not supported" in error
+
+
 def _gemini_extract(api_key: str, model: str, image_bytes: bytes, media_type: str, prompt: str) -> dict:
     """Google Gemini vision via the REST API — no extra dependency, uses requests."""
     url = f"https://generativelanguage.googleapis.com/v1beta/models/{model}:generateContent"
@@ -209,7 +223,9 @@ def _gemini_extract(api_key: str, model: str, image_bytes: bytes, media_type: st
             }
         ],
         # Deterministic: we want the same reading of the same handwriting.
-        "generationConfig": {"temperature": 0, "maxOutputTokens": 1024},
+        # Newer Gemini models spend part of maxOutputTokens on thinking, so a
+        # tight cap truncated the JSON on busy pages; leave generous room.
+        "generationConfig": {"temperature": 0, "maxOutputTokens": 8192, "responseMimeType": "application/json"},
     }
     resp = requests.post(
         url,
@@ -222,7 +238,8 @@ def _gemini_extract(api_key: str, model: str, image_bytes: bytes, media_type: st
         raise NotificationError(f"Gemini API error {resp.status_code}: {detail}")
     data = resp.json()
     try:
-        text = data["candidates"][0]["content"]["parts"][0]["text"]
+        parts = data["candidates"][0]["content"]["parts"]
+        text = "".join(p.get("text", "") for p in parts if not p.get("thought"))
     except (KeyError, IndexError):
         raise NotificationError(f"Unexpected Gemini response: {str(data)[:300]}")
     return _parse_json_reply(text)
@@ -252,7 +269,12 @@ def _vision_extract(db: Session, image_bytes: bytes, media_type: str, prompt: st
 
     if gemini_key:
         try:
-            return _gemini_extract(gemini_key, gemini_model, image_bytes, media_type, prompt)
+            try:
+                return _gemini_extract(gemini_key, gemini_model, image_bytes, media_type, prompt)
+            except NotificationError as e:
+                if gemini_model == FALLBACK_GEMINI_MODEL or not _model_unavailable(str(e)):
+                    raise
+                return _gemini_extract(gemini_key, FALLBACK_GEMINI_MODEL, image_bytes, media_type, prompt)
         except NotificationError as e:
             errors.append(str(e))
         except json.JSONDecodeError as e:
