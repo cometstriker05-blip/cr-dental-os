@@ -23,10 +23,17 @@ from app.routers import (
 if os.getenv("AUTO_CREATE_SCHEMA", "true").lower() == "true":
     Base.metadata.create_all(bind=engine)
 
+# The interactive API docs are a map of every endpoint; handy locally, but
+# nobody needs them on the hosted API (Vercel sets VERCEL=1).
+_public_docs = not os.getenv("VERCEL")
+
 app = FastAPI(
     title="Dental Clinic OS API",
     description="Core API: patients, appointments, dental charting, billing, doctor workspace.",
     version="0.1.0",
+    docs_url="/docs" if _public_docs else None,
+    redoc_url="/redoc" if _public_docs else None,
+    openapi_url="/openapi.json" if _public_docs else None,
 )
 
 cors_origins = os.getenv("CORS_ORIGINS", "http://localhost:3000").split(",")
