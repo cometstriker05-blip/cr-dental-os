@@ -9,6 +9,7 @@ Credentials are looked up in this order:
 
 Either path works standalone; the DB path takes priority if both are set.
 """
+import json
 import os
 import smtplib
 from email.mime.text import MIMEText
@@ -110,7 +111,17 @@ def send_sms(db: Session, to: str, body: str) -> None:
         raise NotificationError(f"Twilio SMS send failed: {e}")
 
 
-def send_whatsapp(db: Session, to: str, body: str) -> None:
+TEMPLATE_NEEDED_MESSAGE = (
+    "WhatsApp only accepts an approved template here: free text is allowed only within 24 hours of "
+    "the patient's last message to the clinic. Choose a template for this message in "
+    "Settings -> WhatsApp (Twilio) -> Message templates."
+)
+
+
+def send_whatsapp(db: Session, to: str, body: str, template: Optional[tuple] = None) -> None:
+    """Sends `body` as free text, unless `template` = (purpose, values) names a
+    purpose that has an approved template chosen in Settings; then the template
+    goes out with its variables filled from `values` and `body` is only logged."""
     config = _get_config(db, models.IntegrationProvider.TWILIO_WHATSAPP)
     account_sid = config["account_sid"] if config else os.getenv("TWILIO_ACCOUNT_SID")
     auth_token = config["auth_token"] if config else os.getenv("TWILIO_AUTH_TOKEN")
@@ -122,11 +133,21 @@ def send_whatsapp(db: Session, to: str, body: str) -> None:
             "WhatsApp Account SID, Auth Token, and From Number (or set TWILIO_* env vars)."
         )
 
+    message = {"to": f"whatsapp:{to_e164(to)}", "from_": f"whatsapp:{to_e164(from_number)}"}
+    choice = ((config or {}).get("templates") or {}).get(template[0]) if template else None
+    if choice:
+        from app.whatsapp_templates import fill_variables
+        message["content_sid"] = choice["sid"]
+        message["content_variables"] = json.dumps(fill_variables(choice, template[1]))
+    else:
+        message["body"] = body
+
     try:
         from twilio.rest import Client
-        client = Client(account_sid, auth_token)
-        client.messages.create(
-            to=f"whatsapp:{to_e164(to)}", from_=f"whatsapp:{to_e164(from_number)}", body=body
-        )
+        Client(account_sid, auth_token).messages.create(**message)
     except Exception as e:
+        text = str(e)
+        # 63016: outside the 24-hour window; trial senders refuse free text outright.
+        if not choice and ("ContentSid Required" in text or "63016" in text):
+            raise NotificationError(TEMPLATE_NEEDED_MESSAGE)
         raise NotificationError(f"Twilio WhatsApp send failed: {e}")

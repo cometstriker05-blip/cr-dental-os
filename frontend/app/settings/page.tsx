@@ -4,6 +4,7 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { setClinic } from "@/lib/clinic";
 import PageHeader from "@/components/PageHeader";
+import WhatsAppTemplates from "@/components/WhatsAppTemplates";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/Toast";
@@ -595,6 +596,7 @@ export default function SettingsPage() {
                 onSaved={loadAll}
               />
               {provider === "voice_ai" && providerConfig?.is_active && <VoicePersonaPanel />}
+              {provider === "twilio_whatsapp" && providerConfig?.is_active && <WhatsAppTemplates />}
             </div>
           );
         })}

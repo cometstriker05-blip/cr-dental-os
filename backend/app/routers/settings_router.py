@@ -1,3 +1,4 @@
+from datetime import timedelta
 from typing import List
 
 from fastapi import APIRouter, Depends, HTTPException
@@ -8,8 +9,24 @@ from app import models, schemas
 from app.auth import require_roles
 from app.crypto import encrypt_config, decrypt_config
 from app import notifications
+from app import whatsapp_templates as whatsapp_templates_lib
+from app.clock import clinic_now
 
 router = APIRouter(prefix="/api/settings/integrations", tags=["settings"])
+
+# Stored alongside the credentials but not a credential, so not listed as one.
+_NON_CREDENTIAL_KEYS = {"templates"}
+
+
+def _field_names(config: dict) -> list:
+    return [k for k in config.keys() if k not in _NON_CREDENTIAL_KEYS]
+
+
+def _readable_config(record) -> dict:
+    try:
+        return decrypt_config(record.config_encrypted)
+    except Exception:
+        return {}
 
 # Which fields each provider expects — drives both validation and the frontend form.
 PROVIDER_FIELDS = {
@@ -33,7 +50,7 @@ def list_integrations(
         schemas.IntegrationConfigOut(
             provider=c.provider,
             is_active=c.is_active,
-            configured_fields=list(decrypt_config(c.config_encrypted).keys()),
+            configured_fields=_field_names(decrypt_config(c.config_encrypted)),
             updated_at=c.updated_at,
         )
         for c in configs
@@ -59,9 +76,15 @@ def save_integration(
     if missing:
         raise HTTPException(status_code=400, detail=f"Missing required fields: {sorted(missing)}")
 
-    encrypted = encrypt_config(payload.config)
-
     existing = db.query(models.IntegrationConfig).filter(models.IntegrationConfig.provider == provider).first()
+    config = {k: v for k, v in payload.config.items() if k != "templates"}
+    if existing:
+        # Re-entering credentials mustn't wipe the WhatsApp templates chosen separately.
+        previous = _readable_config(existing)
+        if previous.get("templates"):
+            config["templates"] = previous["templates"]
+    encrypted = encrypt_config(config)
+
     if existing:
         existing.config_encrypted = encrypted
         existing.is_active = True
@@ -77,7 +100,7 @@ def save_integration(
     return schemas.IntegrationConfigOut(
         provider=record.provider,
         is_active=record.is_active,
-        configured_fields=list(payload.config.keys()),
+        configured_fields=_field_names(payload.config),
         updated_at=record.updated_at,
     )
 
@@ -110,7 +133,7 @@ def toggle_integration(
     return schemas.IntegrationConfigOut(
         provider=record.provider,
         is_active=record.is_active,
-        configured_fields=list(decrypt_config(record.config_encrypted).keys()),
+        configured_fields=_field_names(decrypt_config(record.config_encrypted)),
         updated_at=record.updated_at,
     )
 
@@ -132,7 +155,16 @@ def test_integration(
         elif provider == models.IntegrationProvider.TWILIO_SMS:
             notifications.send_sms(db, test_recipient, "Test SMS from your clinic software. It works.")
         elif provider == models.IntegrationProvider.TWILIO_WHATSAPP:
-            notifications.send_whatsapp(db, test_recipient, "Test WhatsApp message from your clinic software.")
+            # Uses the appointment-reminder template when one is chosen, so the
+            # test proves the message patients will actually get.
+            sample = clinic_now() + timedelta(days=1)
+            notifications.send_whatsapp(
+                db, test_recipient, "Test WhatsApp message from your clinic software.",
+                template=("appointment_reminder", {
+                    "patient_name": "Test patient", "date": sample.strftime("%d %b %Y"), "time": "10:30 AM",
+                    "doctor_name": "Dr. Test", "clinic_name": _clinic_name(db), "clinic_phone": _clinic_phone(db),
+                }),
+            )
         elif provider == models.IntegrationProvider.ANTHROPIC:
             from app.document_scan import test_anthropic_connection
             test_anthropic_connection(db)
@@ -152,3 +184,76 @@ def test_integration(
         )
     except notifications.NotificationError as e:
         return schemas.IntegrationTestResult(success=False, message=str(e))
+
+
+def _clinic_name(db: Session) -> str:
+    from app.routers.clinic_router import get_profile
+    return get_profile(db).clinic_name
+
+
+def _clinic_phone(db: Session) -> str:
+    from app.routers.clinic_router import get_profile
+    return get_profile(db).phone or ""
+
+
+def _whatsapp_record(db: Session):
+    record = db.query(models.IntegrationConfig).filter(
+        models.IntegrationConfig.provider == models.IntegrationProvider.TWILIO_WHATSAPP).first()
+    if not record:
+        raise HTTPException(status_code=400, detail="Connect WhatsApp (Twilio) first")
+    return record
+
+
+@router.get("/twilio_whatsapp/templates")
+def whatsapp_templates(
+    sid: str = "",
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_roles(models.UserRole.ADMIN)),
+):
+    """The message types that can use a template, what's chosen for each, and
+    the templates on the Twilio account. With `sid`, looks up that one template
+    (for IDs pasted from Twilio's console that the account listing omits)."""
+    config = _readable_config(_whatsapp_record(db))
+    creds = (config.get("account_sid"), config.get("auth_token"))
+    available, error = [], None
+    try:
+        if sid:
+            found = whatsapp_templates_lib.get_template(*creds, sid.strip())
+            available = [found] if found else []
+            error = None if found else "Twilio doesn't show that template to this account. It can still be used; set its variables by hand."
+        else:
+            available = whatsapp_templates_lib.list_templates(*creds)
+    except Exception as e:
+        error = f"Couldn't read templates from Twilio: {e}"
+    return {
+        "purposes": {k: {"label": v["label"], "fields": v["fields"]} for k, v in whatsapp_templates_lib.PURPOSES.items()},
+        "chosen": config.get("templates") or {},
+        "available": available,
+        "error": error,
+    }
+
+
+@router.put("/twilio_whatsapp/templates")
+def save_whatsapp_templates(
+    payload: dict,
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_roles(models.UserRole.ADMIN)),
+):
+    """Body: {purpose: {"sid": "HX...", "variables": {"1": "patient_name"}} | null}."""
+    record = _whatsapp_record(db)
+    config = _readable_config(record)
+    templates = dict(config.get("templates") or {})
+    for purpose, choice in payload.items():
+        try:
+            cleaned = whatsapp_templates_lib.validate_choice(purpose, choice)
+        except ValueError as e:
+            raise HTTPException(status_code=400, detail=str(e))
+        if cleaned:
+            templates[purpose] = cleaned
+        else:
+            templates.pop(purpose, None)
+    config["templates"] = templates
+    record.config_encrypted = encrypt_config(config)
+    record.updated_by = current_user.id
+    db.commit()
+    return {"chosen": templates}

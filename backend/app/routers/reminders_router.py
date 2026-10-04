@@ -43,18 +43,18 @@ class RecallDueOut(BaseModel):
     last_visit: Optional[datetime] = None
 
 
-def _deliver(db: Session, channel: models.MessageChannel, to: str, body: str, subject: str = "") -> None:
+def _deliver(db: Session, channel: models.MessageChannel, to: str, body: str, subject: str = "", template=None) -> None:
     if channel == models.MessageChannel.SMS:
         send_sms(db, to, body)
     elif channel == models.MessageChannel.WHATSAPP:
-        send_whatsapp(db, to, body)
+        send_whatsapp(db, to, body, template=template)
     elif channel == models.MessageChannel.EMAIL:
         send_email(db, to, subject or _clinic(db)[0], body)
     else:
         raise NotificationError(f"Unsupported channel: {channel}")
 
 
-def _log_and_send(db: Session, patient_id: Optional[str], channel, recipient: str, body: str, subject: str = "") -> models.MessageLog:
+def _log_and_send(db: Session, patient_id: Optional[str], channel, recipient: str, body: str, subject: str = "", template=None) -> models.MessageLog:
     log = models.MessageLog(
         patient_id=patient_id,
         channel=channel,
@@ -66,7 +66,7 @@ def _log_and_send(db: Session, patient_id: Optional[str], channel, recipient: st
     db.add(log)
     db.flush()
     try:
-        _deliver(db, channel, recipient, body, subject)
+        _deliver(db, channel, recipient, body, subject, template)
         log.status = models.MessageStatus.SENT
         log.sent_at = datetime.utcnow()
     except NotificationError as e:
@@ -99,7 +99,15 @@ def send_appointment_reminder(
         f"{('with Dr. ' + doctor_last + ' ') if doctor_last else ''}at {clinic_name} on {when}. "
         f"Reply YES to confirm" + (f", or call {clinic_phone} to reschedule." if clinic_phone else ".")
     )
-    log = _log_and_send(db, patient.id, payload.channel, patient.phone, body)
+    values = {
+        "patient_name": patient.full_name,
+        "date": appt.start_time.strftime("%d %b %Y"),
+        "time": appt.start_time.strftime("%I:%M %p").lstrip("0"),
+        "doctor_name": f"Dr. {doctor_last}" if doctor_last else "",
+        "clinic_name": clinic_name,
+        "clinic_phone": clinic_phone,
+    }
+    log = _log_and_send(db, patient.id, payload.channel, patient.phone, body, template=("appointment_reminder", values))
     if log.status == models.MessageStatus.SENT:
         appt.last_reminder_call_at = datetime.utcnow()
         appt.reminder_calls_made = (appt.reminder_calls_made or 0) + 1
@@ -158,4 +166,5 @@ def send_recall(
         f"A routine dental check-up helps catch problems early. "
         + (f"Call {clinic_phone} to book your appointment." if clinic_phone else "Reply to book your appointment.")
     )
-    return _log_and_send(db, patient.id, payload.channel, patient.phone, body)
+    values = {"patient_name": patient.full_name, "clinic_name": clinic_name, "clinic_phone": clinic_phone}
+    return _log_and_send(db, patient.id, payload.channel, patient.phone, body, template=("recall", values))

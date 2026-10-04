@@ -319,6 +319,10 @@ export const api = {
     request<any>(`/settings/integrations/${provider}`, { method: "DELETE" }),
   toggleIntegration: (provider: string) =>
     request<any>(`/settings/integrations/${provider}/toggle`, { method: "POST" }),
+  whatsappTemplates: (sid?: string) =>
+    request<any>(`/settings/integrations/twilio_whatsapp/templates${sid ? `?sid=${encodeURIComponent(sid)}` : ""}`),
+  saveWhatsappTemplates: (choices: Record<string, any>) =>
+    request<any>("/settings/integrations/twilio_whatsapp/templates", { method: "PUT", body: JSON.stringify(choices) }),
   testIntegration: (provider: string, testRecipient: string) =>
     request<{ success: boolean; message: string }>(
       `/settings/integrations/${provider}/test?test_recipient=${encodeURIComponent(testRecipient)}`,
