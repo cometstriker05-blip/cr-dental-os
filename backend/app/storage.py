@@ -8,7 +8,7 @@ on demand. No new dependency: uses `requests`, already in requirements.
 Setup (once):
   1. Supabase Dashboard -> Storage -> New bucket -> name "patient-files", keep it PRIVATE.
   2. Backend env: SUPABASE_URL (e.g. https://xxxx.supabase.co) and SUPABASE_SERVICE_KEY
-     (Project Settings -> API -> service_role key). Optionally SUPABASE_BUCKET.
+     (Project Settings -> API Keys -> a secret key, sb_secret_...). Optionally SUPABASE_BUCKET.
 """
 import uuid
 
@@ -32,7 +32,14 @@ def _base() -> str:
 
 
 def _headers() -> dict:
-    return {"Authorization": f"Bearer {settings.supabase_service_key}"}
+    # New Supabase secret keys (sb_secret_...) authenticate only on the `apikey`
+    # header; the legacy service_role JWT (being retired at the end of 2026)
+    # also needs it as a Bearer token. Send whichever applies.
+    key = settings.supabase_service_key
+    headers = {"apikey": key}
+    if key.startswith("eyJ"):
+        headers["Authorization"] = f"Bearer {key}"
+    return headers
 
 
 def upload_file(patient_id: str, filename: str, data: bytes, content_type: str) -> str:
