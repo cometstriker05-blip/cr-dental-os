@@ -224,7 +224,12 @@ def whatsapp_templates(
         else:
             available = whatsapp_templates_lib.list_templates(*creds)
     except Exception as e:
-        error = f"Couldn't read templates from Twilio: {e}"
+        if "401" in str(e) or "403" in str(e):
+            # Messaging can work while template listing is refused (trial accounts).
+            error = ("Twilio doesn't let this account list its templates (trial accounts usually can't). "
+                     "Choose \"Paste a template ID…\" and copy the HX… ID from Twilio's console instead.")
+        else:
+            error = f"Couldn't read templates from Twilio: {e}"
     return {
         "purposes": {k: {"label": v["label"], "fields": v["fields"]} for k, v in whatsapp_templates_lib.PURPOSES.items()},
         "chosen": config.get("templates") or {},
