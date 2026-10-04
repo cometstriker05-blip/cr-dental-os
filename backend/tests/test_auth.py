@@ -121,3 +121,13 @@ def test_update_profile(client, admin_headers):
     assert res.status_code == 200
     assert res.json()["name"] == "Dr. Vijai"
     assert client.patch("/api/auth/me", headers=admin_headers, json={"name": "  "}).status_code == 400
+
+
+def test_sign_in_ignores_email_capitalisation(client, admin_headers):
+    client.post("/api/auth/register", headers=admin_headers, json={
+        "name": "Case Test", "email": "Case.Test@Example.com", "password": "Strong-Pass-1", "role": "receptionist"})
+    for typed in ("case.test@example.com", "CASE.TEST@EXAMPLE.COM", " Case.Test@Example.com "):
+        assert client.post("/api/auth/login", json={"email": typed.strip(), "password": "Strong-Pass-1"}).status_code == 200
+    dup = client.post("/api/auth/register", headers=admin_headers, json={
+        "name": "Dup", "email": "CASE.test@example.com", "password": "Strong-Pass-1", "role": "receptionist"})
+    assert dup.status_code == 400

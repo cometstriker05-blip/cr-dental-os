@@ -95,6 +95,7 @@ export default function StaffPage() {
     try {
       await api.updateStaff(editing.id, {
         name: editing.name,
+        email: editing.email,
         phone: editing.phone || null,
         role: editing.role,
         specialization: editing.role === "doctor" ? editing.specialization || null : null,
@@ -285,6 +286,11 @@ export default function StaffPage() {
             <div>
               <Label htmlFor="ef-name">Full name</Label>
               <Input id="ef-name" required value={editing.name} onChange={(e) => setEditing({ ...editing, name: e.target.value })} />
+            </div>
+            <div>
+              <Label htmlFor="ef-email">Sign-in email</Label>
+              <Input id="ef-email" type="email" required value={editing.email || ""} onChange={(e) => setEditing({ ...editing, email: e.target.value })} />
+              <p className="text-xs text-muted mt-1">Password-reset links go here, so it must be an inbox they can open.</p>
             </div>
             <div>
               <Label htmlFor="ef-phone">Phone</Label>

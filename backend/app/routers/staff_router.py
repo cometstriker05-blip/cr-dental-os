@@ -1,6 +1,7 @@
 from typing import List, Optional
 
 from fastapi import APIRouter, Depends, HTTPException
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -68,6 +69,15 @@ def update_staff(
         raise HTTPException(status_code=400, detail="This is the only admin. Make someone else an admin first")
     if "name" in data and not (data["name"] or "").strip():
         raise HTTPException(status_code=400, detail="Name can't be empty")
+    if "email" in data:
+        if not data["email"]:
+            raise HTTPException(status_code=400, detail="Email can't be empty")
+        data["email"] = data["email"].strip().lower()
+        taken = db.query(models.User).filter(
+            func.lower(models.User.email) == data["email"], models.User.id != user.id
+        ).first()
+        if taken:
+            raise HTTPException(status_code=400, detail="Another account already uses this email")
     for key, value in data.items():
         setattr(user, key, value.strip() if isinstance(value, str) else value)
     db.commit()

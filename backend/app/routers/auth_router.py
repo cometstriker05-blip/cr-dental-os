@@ -3,6 +3,7 @@ import os
 from datetime import datetime, timedelta
 
 from fastapi import APIRouter, Depends, HTTPException, Request
+from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
@@ -46,7 +47,7 @@ def register(
     # Only an admin can create staff accounts. First admin must be seeded (see seed.py).
     current_user: models.User = Depends(require_roles(models.UserRole.ADMIN)),
 ):
-    existing = db.query(models.User).filter(models.User.email == payload.email).first()
+    existing = db.query(models.User).filter(func.lower(models.User.email) == payload.email.strip().lower()).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
     problem = password_problem(payload.password)
@@ -55,7 +56,7 @@ def register(
 
     user = models.User(
         name=payload.name,
-        email=payload.email,
+        email=payload.email.strip().lower(),
         phone=payload.phone,
         hashed_password=hash_password(payload.password),
         role=payload.role,
@@ -73,7 +74,7 @@ def register(
 
 @router.post("/login", response_model=schemas.Token)
 def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
-    user = db.query(models.User).filter(models.User.email == payload.email).first()
+    user = db.query(models.User).filter(func.lower(models.User.email) == payload.email.strip().lower()).first()
     now = datetime.utcnow()
 
     if user and user.locked_until and user.locked_until > now:
@@ -153,7 +154,7 @@ def forgot_password(payload: schemas.ForgotPasswordRequest, request: Request, db
         "message": "If that email belongs to an active account, a reset link is on its way. "
                    "Didn't get it? Ask your clinic admin to reset your password.",
     }
-    user = db.query(models.User).filter(models.User.email == payload.email).first()
+    user = db.query(models.User).filter(func.lower(models.User.email) == payload.email.strip().lower()).first()
     if not user or not user.is_active:
         return generic
 

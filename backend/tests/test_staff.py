@@ -65,3 +65,16 @@ def test_doctor_registration_number_on_notes(client, admin_headers, patient):
     note = client.get(f"/api/patients/{patient.id}/timeline", headers=headers).json()["clinical_notes"][0]
     assert note["doctor_registration_number"] == "TN-12345"
     assert note["doctor_qualification"] == "BDS, MDS"
+
+
+def test_admin_can_correct_a_staff_sign_in_email(client, admin_headers):
+    r = client.post("/api/auth/register", headers=admin_headers, json={
+        "name": "Desk Two", "email": "typo@exmaple.com", "password": "Strong-Pass-1", "role": "receptionist"})
+    uid = r.json()["id"]
+    r = client.patch(f"/api/staff/{uid}", headers=admin_headers, json={"email": "Desk.Two@Example.com"})
+    assert r.status_code == 200 and r.json()["email"] == "desk.two@example.com"
+    assert client.post("/api/auth/login", json={"email": "desk.two@example.com", "password": "Strong-Pass-1"}).status_code == 200
+    admin_email = client.get("/api/auth/me", headers=admin_headers).json()["email"]
+    clash = client.patch(f"/api/staff/{uid}", headers=admin_headers, json={"email": admin_email.upper()})
+    assert clash.status_code == 400
+    assert client.patch(f"/api/staff/{uid}", headers=admin_headers, json={"email": "not-an-email"}).status_code == 422

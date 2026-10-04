@@ -87,6 +87,7 @@ class AdminResetPasswordRequest(BaseModel):
 
 class StaffUpdate(BaseModel):
     name: Optional[str] = None
+    email: Optional[EmailStr] = None
     phone: Optional[str] = None
     role: Optional[UserRole] = None
     specialization: Optional[str] = None
