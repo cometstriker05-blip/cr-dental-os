@@ -22,7 +22,7 @@ from sqlalchemy.orm import Session
 
 from app import models
 from app.crypto import decrypt_config
-from app.notifications import NotificationError
+from app.notifications import NotificationError, to_e164
 
 VAPI_BASE_URL = "https://api.vapi.ai"
 
@@ -129,7 +129,7 @@ def place_call(
     payload = {
         "assistantId": resolved_assistant_id,
         "phoneNumberId": phone_number_id,
-        "customer": {"number": to_number},
+        "customer": {"number": to_e164(to_number)},
         "assistantOverrides": {"variableValues": variable_values},
     }
 

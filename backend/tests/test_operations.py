@@ -130,3 +130,15 @@ def test_cron_endpoint_refuses_without_a_configured_secret(client, monkeypatch):
     assert client.get(path, headers={"Authorization": "Bearer wrong"}).status_code == 401
     assert client.get(path, headers={"Authorization": "Bearer s3cret-value"}).status_code == 200
     assert client.post(path, headers={"X-Cron-Secret": "s3cret-value"}).status_code == 200
+
+
+def test_phone_numbers_reach_twilio_in_international_form():
+    from app.notifications import to_e164
+    assert to_e164("9840012345") == "+919840012345"
+    assert to_e164("98400 12345") == "+919840012345"
+    assert to_e164("098400-12345") == "+919840012345"
+    assert to_e164("919840012345") == "+919840012345"
+    assert to_e164("+91 98400 12345") == "+919840012345"
+    assert to_e164("+1 415 555 0100") == "+14155550100"
+    assert to_e164("0044 20 7946 0958") == "+442079460958"
+    assert to_e164("MG0123456789abcdef") == "MG0123456789abcdef"

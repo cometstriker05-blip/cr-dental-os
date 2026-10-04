@@ -35,6 +35,28 @@ def _get_config(db: Session, provider: "models.IntegrationProvider") -> Optional
     return None
 
 
+
+def to_e164(phone: str, default_country_code: str = "91") -> str:
+    """Twilio and Vapi need +<country><number>. Patients are usually saved the
+    way the desk types them ("98400 12345", "098400-12345"), so add India's
+    code when it's missing. Anything already starting with + is left alone."""
+    raw = (phone or "").strip()
+    if any(ch.isalpha() for ch in raw):
+        return raw  # a Twilio Messaging Service SID or sender name, not a number
+    digits = "".join(ch for ch in raw if ch.isdigit())
+    if raw.startswith("+"):
+        return "+" + digits
+    if raw.startswith("00"):
+        return "+" + digits[2:]
+    if len(digits) == 11 and digits.startswith("0"):
+        digits = digits[1:]
+    if len(digits) == 10:
+        return f"+{default_country_code}{digits}"
+    if len(digits) == 12 and digits.startswith(default_country_code):
+        return "+" + digits
+    return "+" + digits if digits else raw
+
+
 def send_email(db: Session, to: str, subject: str, body: str) -> None:
     config = _get_config(db, models.IntegrationProvider.SMTP)
     if config:
@@ -83,7 +105,7 @@ def send_sms(db: Session, to: str, body: str) -> None:
     try:
         from twilio.rest import Client
         client = Client(account_sid, auth_token)
-        client.messages.create(to=to, from_=from_number, body=body)
+        client.messages.create(to=to_e164(to), from_=to_e164(from_number), body=body)
     except Exception as e:
         raise NotificationError(f"Twilio SMS send failed: {e}")
 
@@ -104,7 +126,7 @@ def send_whatsapp(db: Session, to: str, body: str) -> None:
         from twilio.rest import Client
         client = Client(account_sid, auth_token)
         client.messages.create(
-            to=f"whatsapp:{to}", from_=f"whatsapp:{from_number}", body=body
+            to=f"whatsapp:{to_e164(to)}", from_=f"whatsapp:{to_e164(from_number)}", body=body
         )
     except Exception as e:
         raise NotificationError(f"Twilio WhatsApp send failed: {e}")

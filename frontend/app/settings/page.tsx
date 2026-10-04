@@ -583,7 +583,8 @@ export default function SettingsPage() {
       )}
 
       <div className="space-y-3 max-w-2xl">
-        {Object.entries(catalog).map(([provider, fields]) => {
+        {/* Razorpay has no feature behind it yet (no payment links), so it isn't offered. */}
+        {Object.entries(catalog).filter(([provider]) => provider !== "razorpay").map(([provider, fields]) => {
           const providerConfig = configured.find((c) => c.provider === provider);
           return (
             <div key={provider}>
