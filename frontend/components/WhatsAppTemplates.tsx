@@ -109,8 +109,8 @@ export default function WhatsAppTemplates() {
           const selectValue = d.manual ? PASTE : d.sid;
           return (
             <div key={purpose} className="space-y-2">
-              <label className="block text-xs text-ink/70">{info.label}</label>
-              <select value={selectValue} onChange={(e) => pick(purpose, e.target.value)} className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink">
+              <label htmlFor={`wa-${purpose}`} className="block text-xs text-ink/70">{info.label}</label>
+              <select id={`wa-${purpose}`} value={selectValue} onChange={(e) => pick(purpose, e.target.value)} className="w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink">
                 <option value="">Plain text (no template)</option>
                 {available.map((t) => (
                   <option key={t.sid} value={t.sid}>
@@ -156,7 +156,7 @@ export default function WhatsAppTemplates() {
       </div>
 
       <div className="mt-5 flex items-center gap-3">
-        <button onClick={save} disabled={saving} className="bg-primary text-onPrimary text-sm font-medium px-3 h-8 rounded-md hover:bg-primaryDark disabled:opacity-50">
+        <button onClick={save} disabled={saving} className="shrink-0 whitespace-nowrap bg-primary text-onPrimary text-sm font-medium px-3 h-8 rounded-md hover:bg-primaryDark disabled:opacity-50">
           {saving ? "Saving…" : "Save templates"}
         </button>
         {message && <span className={`text-xs ${message.ok ? "text-clinical" : "text-danger"}`}>{message.text}</span>}
