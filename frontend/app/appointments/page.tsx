@@ -181,7 +181,7 @@ function AppointmentsInner() {
     if (!selected) return;
     try {
       const log = await api.sendAppointmentReminder(selected.id, channel);
-      if (log.status === "sent") toast(`Reminder sent via ${channel}`, "success");
+      if (log.status === "sent") toast(`Reminder sent by ${channel === "email" ? "email" : channel === "sms" ? "SMS" : "WhatsApp"}`, "success");
       else toast(log.error || `Could not send ${channel} reminder`, "error");
     } catch (e: any) {
       toast(e.message, "error");
@@ -498,10 +498,11 @@ function AppointmentsInner() {
 
             {INTEGRATIONS_ENABLED && !["cancelled", "completed"].includes(selected.status) && (
               <div>
-                <p className="text-xs text-muted mb-2">Automated reminder (Twilio)</p>
+                <p className="text-xs text-muted mb-2">Send a reminder</p>
                 <div className="flex gap-2">
                   <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("whatsapp")}>WhatsApp</Button>
                   <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("sms")}>SMS</Button>
+                  <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("email")}>Email</Button>
                 </div>
               </div>
             )}

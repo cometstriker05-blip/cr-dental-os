@@ -118,3 +118,18 @@ def test_lists_the_accounts_templates(client, admin_headers, whatsapp, monkeypat
                                   "body": "Hi {{1}}, your appointment is on {{2}}.", "variables": ["1", "2"],
                                   "whatsapp_status": "approved"}]
     assert "appointment_reminder" in data["purposes"]
+
+
+def test_email_reminder_goes_to_the_patients_email_not_their_phone(client, admin_headers, patient, doctor, db, monkeypatch):
+    sent = []
+    from app.routers import reminders_router
+    monkeypatch.setattr(reminders_router, "send_email", lambda db, to, subject, body: sent.append((to, subject, body)))
+    appt = book(client, admin_headers, patient, doctor)
+    r = client.post(f"/api/reminders/appointment/{appt}", headers=admin_headers, json={"channel": "email"})
+    assert r.status_code == 400 and "email" in r.json()["detail"]
+    patient.email = "meena.test@example.com"
+    db.commit()
+    log = client.post(f"/api/reminders/appointment/{appt}", headers=admin_headers, json={"channel": "email"}).json()
+    assert log["status"] == "sent"
+    assert sent[-1][0] == "meena.test@example.com"
+    assert sent[-1][1].startswith("Appointment reminder")

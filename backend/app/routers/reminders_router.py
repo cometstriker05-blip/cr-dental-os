@@ -43,6 +43,17 @@ class RecallDueOut(BaseModel):
     last_visit: Optional[datetime] = None
 
 
+def _recipient(patient: models.Patient, channel: models.MessageChannel) -> str:
+    """Email goes to the patient's email address; SMS and WhatsApp to their phone."""
+    if channel == models.MessageChannel.EMAIL:
+        if not (patient.email or "").strip():
+            raise HTTPException(status_code=400, detail="Patient has no email address on file")
+        return patient.email.strip()
+    if not (patient.phone or "").strip():
+        raise HTTPException(status_code=400, detail="Patient has no phone number on file")
+    return patient.phone
+
+
 def _deliver(db: Session, channel: models.MessageChannel, to: str, body: str, subject: str = "", template=None) -> None:
     if channel == models.MessageChannel.SMS:
         send_sms(db, to, body)
@@ -87,8 +98,9 @@ def send_appointment_reminder(
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")
     patient = db.query(models.Patient).filter(models.Patient.id == appt.patient_id).first()
-    if not patient or not patient.phone:
-        raise HTTPException(status_code=400, detail="Patient has no phone number on file")
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    recipient = _recipient(patient, payload.channel)
 
     doctor = db.query(models.User).filter(models.User.id == appt.doctor_id).first()
     doctor_last = doctor.name.split(" ")[-1] if doctor and doctor.name else ""
@@ -107,7 +119,8 @@ def send_appointment_reminder(
         "clinic_name": clinic_name,
         "clinic_phone": clinic_phone,
     }
-    log = _log_and_send(db, patient.id, payload.channel, patient.phone, body, template=("appointment_reminder", values))
+    log = _log_and_send(db, patient.id, payload.channel, recipient, body,
+                        subject=f"Appointment reminder: {clinic_name}", template=("appointment_reminder", values))
     if log.status == models.MessageStatus.SENT:
         appt.last_reminder_call_at = datetime.utcnow()
         appt.reminder_calls_made = (appt.reminder_calls_made or 0) + 1
@@ -157,8 +170,7 @@ def send_recall(
     patient = db.query(models.Patient).filter(models.Patient.id == patient_id).first()
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
-    if not patient.phone:
-        raise HTTPException(status_code=400, detail="Patient has no phone number on file")
+    recipient = _recipient(patient, payload.channel)
 
     clinic_name, clinic_phone = _clinic(db)
     body = (
@@ -167,4 +179,5 @@ def send_recall(
         + (f"Call {clinic_phone} to book your appointment." if clinic_phone else "Reply to book your appointment.")
     )
     values = {"patient_name": patient.full_name, "clinic_name": clinic_name, "clinic_phone": clinic_phone}
-    return _log_and_send(db, patient.id, payload.channel, patient.phone, body, template=("recall", values))
+    return _log_and_send(db, patient.id, payload.channel, recipient, body,
+                         subject=f"Time for your check-up: {clinic_name}", template=("recall", values))
