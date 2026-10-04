@@ -23,10 +23,10 @@ class StorageError(Exception):
 
 def _base() -> str:
     if not settings.supabase_url or not settings.supabase_service_key:
+        # Shown to clinic staff; the setup steps are in this module's docstring.
         raise StorageError(
-            "File storage isn't configured. Set SUPABASE_URL and SUPABASE_SERVICE_KEY "
-            "in the backend environment and create a private bucket "
-            f"'{settings.supabase_bucket}'."
+            "File uploads aren't set up yet. Ask whoever manages the clinic's software to "
+            "finish setting up file storage."
         )
     return settings.supabase_url.rstrip("/")
 
