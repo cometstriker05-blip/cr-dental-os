@@ -43,12 +43,12 @@ function DueList() {
     api.recallDue(Number(months)).then(setDue).catch((e) => { toast(e.message, "error"); setDue([]); });
   }, [months, toast]);
 
-  async function sendViaTwilio(p: any) {
+  async function sendAutomatically(p: any, channel: "whatsapp" | "email") {
     setSending(p.patient_id);
     try {
-      const log = await api.sendRecall(p.patient_id, "whatsapp");
+      const log = await api.sendRecall(p.patient_id, channel);
       if (log.status === "sent") {
-        toast(`Recall sent to ${p.full_name}`, "success");
+        toast(`Recall ${channel === "email" ? "emailed" : "sent"} to ${p.full_name}`, "success");
         setContacted((s) => new Set(s).add(p.patient_id));
       } else toast(log.error || "Could not send", "error");
     } catch (e: any) {
@@ -95,8 +95,13 @@ function DueList() {
                         </a>
                       </Button>
                       {INTEGRATIONS_ENABLED && (
-                        <Button size="sm" variant="ghost" disabled={sending === p.patient_id} onClick={() => sendViaTwilio(p)} title="Send automatically through Twilio">
+                        <Button size="sm" variant="ghost" disabled={sending === p.patient_id} onClick={() => sendAutomatically(p, "whatsapp")} title="Send automatically through Twilio">
                           Auto-send
+                        </Button>
+                      )}
+                      {INTEGRATIONS_ENABLED && p.email && (
+                        <Button size="sm" variant="ghost" disabled={sending === p.patient_id} onClick={() => sendAutomatically(p, "email")} title={`Email ${p.email}`}>
+                          Email
                         </Button>
                       )}
                     </div>

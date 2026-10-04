@@ -40,6 +40,7 @@ class RecallDueOut(BaseModel):
     patient_id: str
     full_name: str
     phone: Optional[str] = None
+    email: Optional[str] = None
     last_visit: Optional[datetime] = None
 
 
@@ -155,7 +156,7 @@ def recall_due(
         .all()
     )
     return [
-        RecallDueOut(patient_id=p.id, full_name=p.full_name, phone=p.phone, last_visit=last)
+        RecallDueOut(patient_id=p.id, full_name=p.full_name, phone=p.phone, email=p.email, last_visit=last)
         for (p, last) in rows
     ]
 
