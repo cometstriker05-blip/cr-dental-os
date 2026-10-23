@@ -58,7 +58,26 @@ def test_routes_stay_in_mumbai_unless_global_is_allowed(vertex, db, monkeypatch)
     assert ai.status(db)["india_only"] is False
 
 
+def test_a_busy_moment_is_retried_on_the_same_model(vertex, db, monkeypatch):
+    monkeypatch.setattr(ai, "BUSY_RETRY_WAITS", (0, 0, 0))
+    http = FakeHttp([Resp(429, {"error": {"message": "Resource exhausted"}}), ok("hello")])
+    monkeypatch.setattr(ai.httpx, "Client", http)
+    res = ai.generate(db, [{"role": "user", "parts": [{"text": "hi"}]}], feature="test")
+    assert res.text == "hello" and res.model == ai.REGION_MODELS["asia-south1"][0] and len(http.urls) == 2
+
+
+def test_still_busy_moves_to_the_next_model_then_says_busy(vertex, db, monkeypatch):
+    monkeypatch.setattr(ai, "BUSY_RETRY_WAITS", (0, 0, 0))
+    busy = lambda: Resp(429, {"error": {"message": "Resource exhausted"}})
+    monkeypatch.setattr(ai.httpx, "Client", FakeHttp([busy() for _ in range(6)]))
+    with pytest.raises(ai.AIError, match="busy right now"):
+        ai.generate(db, [{"role": "user", "parts": [{"text": "hi"}]}], feature="test")
+    failed = db.query(models.AiUsage).filter(models.AiUsage.ok == False).one()  # noqa: E712
+    assert "429" in failed.error
+
+
 def test_busy_model_falls_through_and_usage_is_metered(vertex, db, monkeypatch):
+    monkeypatch.setattr(ai, "BUSY_RETRY_WAITS", (0,))
     http = FakeHttp([Resp(503, {"error": {"message": "high demand"}}), ok("hello")])
     monkeypatch.setattr(ai.httpx, "Client", http)
     res = ai.generate(db, [{"role": "user", "parts": [{"text": "hi"}]}], feature="test")

@@ -48,6 +48,10 @@ REGION_MODELS = {
 STUDIO_MODELS = ["gemini-3.8-flash", "gemini-3.7-flash", "gemini-3.5-flash-lite"]
 
 RETRYABLE = (404, 429, 500, 502, 503, 504)
+# Vertex's shared regional capacity runs out for moments at a time (429/503).
+# Wait and retry the same model before moving on; most bursts clear in seconds.
+BUSY = (429, 503)
+BUSY_RETRY_WAITS = (0, 1.5, 4.0)
 
 
 class AIError(Exception):
@@ -286,22 +290,44 @@ def _error_text(resp) -> str:
         return resp.text[:300]
 
 
+def _fail(user_id, feature, errors: list, statuses: list):
+    """Log the technical detail for the admin; tell staff something they can act on."""
+    db = SessionLocal()
+    try:
+        db.add(models.AiUsage(user_id=user_id, feature=feature, provider="vertex" if vertex_settings() else "studio",
+                              model="-", ok=False, error=" | ".join(errors)[:300]))
+        db.commit()
+    except Exception:
+        db.rollback()
+    finally:
+        db.close()
+    if statuses and all(s in BUSY for s in statuses):
+        raise AIError("Google's AI service is busy right now. Please try again in a minute.")
+    raise AIError("The AI service couldn't answer right now. " + " | ".join(errors)[:600])
+
+
 def generate(db: Session, contents: list, *, feature: str, user_id: Optional[str] = None, system: str = None,
              tools: list = None, json_output=False, max_output_tokens=8192, temperature=None,
              timeout=90.0) -> Result:
     """Synchronous call (diary, scans, background jobs)."""
     check_budget(db)
     body = _body(contents, system, tools, json_output, max_output_tokens, temperature)
-    errors = []
+    errors, statuses = [], []
     with httpx.Client(timeout=timeout) as http:
         for route in routes(db):
-            resp = http.post(route.url, json=body, headers=route.headers, params=route.params)
+            for wait in BUSY_RETRY_WAITS:
+                if wait:
+                    time.sleep(wait)
+                resp = http.post(route.url, json=body, headers=route.headers, params=route.params)
+                if resp.status_code not in BUSY:
+                    break
             if resp.status_code == 200:
                 return _parse(route, resp.json(), user_id, feature)
+            statuses.append(resp.status_code)
             errors.append(f"{route.model}@{route.location or 'studio'}: {resp.status_code} {_error_text(resp)}")
             if resp.status_code not in RETRYABLE:
                 break
-    raise AIError("The AI service couldn't answer right now. " + " | ".join(errors)[:600])
+    _fail(user_id, feature, errors, statuses)
 
 
 async def agenerate(db: Session, contents: list, *, feature: str, user_id: Optional[str] = None, system: str = None,
@@ -312,13 +338,19 @@ async def agenerate(db: Session, contents: list, *, feature: str, user_id: Optio
     check_budget(db)
     body = _body(contents, system, tools, json_output, max_output_tokens, temperature)
     route_list = await anyio.to_thread.run_sync(routes, db)  # token refresh is blocking
-    errors = []
+    errors, statuses = [], []
     async with httpx.AsyncClient(timeout=timeout) as http:
         for route in route_list:
-            resp = await http.post(route.url, json=body, headers=route.headers, params=route.params)
+            for wait in BUSY_RETRY_WAITS:
+                if wait:
+                    await anyio.sleep(wait)
+                resp = await http.post(route.url, json=body, headers=route.headers, params=route.params)
+                if resp.status_code not in BUSY:
+                    break
             if resp.status_code == 200:
                 return _parse(route, resp.json(), user_id, feature)
+            statuses.append(resp.status_code)
             errors.append(f"{route.model}@{route.location or 'studio'}: {resp.status_code} {_error_text(resp)}")
             if resp.status_code not in RETRYABLE:
                 break
-    raise AIError("The AI service couldn't answer right now. " + " | ".join(errors)[:600])
+    _fail(user_id, feature, errors, statuses)

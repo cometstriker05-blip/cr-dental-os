@@ -137,7 +137,7 @@ def test_ai(db: Session = Depends(get_db), current_user: models.User = Depends(r
     started = datetime.utcnow()
     try:
         res = client.generate(db, [{"role": "user", "parts": [{"text": "Reply with just: OK"}]}],
-                              feature="test", user_id=current_user.id, max_output_tokens=64)
+                              feature="test", user_id=current_user.id, max_output_tokens=1024)
     except client.AIError as e:
         return {"success": False, "message": str(e)}
     ms = int((datetime.utcnow() - started).total_seconds() * 1000)
