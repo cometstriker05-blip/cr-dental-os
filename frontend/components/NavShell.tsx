@@ -5,13 +5,14 @@ import { usePathname, useRouter } from "next/navigation";
 import { useEffect, useState } from "react";
 import {
   BellRing, Building2, CalendarCheck, CalendarDays, ChartColumn, ChevronsUpDown, FlaskConical,
-  Hourglass, House, Keyboard, Lock, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
+  Hourglass, House, Keyboard, MessageSquareText, Lock, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
   Settings, Sun, UserCog, UserRound, Users, type LucideIcon,
 } from "lucide-react";
 import { clearToken, api } from "@/lib/api";
 import { useTheme } from "@/components/ThemeProvider";
 import { LogoMark } from "@/components/Logo";
 import CommandPalette, { useCommandPalette } from "@/components/CommandPalette";
+import Assistant from "@/components/Assistant";
 import ShortcutsHelp, { useShortcutsHelp } from "@/components/ShortcutsHelp";
 import { AI_ENABLED } from "@/lib/config";
 import { getClinic, onClinicChange, setClinic } from "@/lib/clinic";
@@ -130,8 +131,8 @@ function initials(name?: string) {
   return ((parts[0]?.[0] || "") + (parts.length > 1 ? parts[parts.length - 1][0] : "")).toUpperCase();
 }
 
-function Sidebar({ pathname, me, onNavigate, onSearch, onHelp }: {
-  pathname: string; me: any; onNavigate?: () => void; onSearch: () => void; onHelp: () => void;
+function Sidebar({ pathname, me, onNavigate, onSearch, onHelp, onAsk }: {
+  pathname: string; me: any; onNavigate?: () => void; onSearch: () => void; onHelp: () => void; onAsk?: () => void;
 }) {
   const clinic = useClinicProfile();
 
@@ -153,6 +154,16 @@ function Sidebar({ pathname, me, onNavigate, onSearch, onHelp }: {
           </button>
           <NewMenu me={me} compact />
         </div>
+        {onAsk && (
+          <button
+            onClick={onAsk}
+            className="w-full flex items-center gap-2 h-8 px-2.5 rounded-md text-[13px] text-ink/80 hover:bg-ink/[0.05] hover:text-ink"
+          >
+            <MessageSquareText size={15} strokeWidth={1.75} className="text-muted" />
+            <span className="flex-1 text-left">Ask the assistant</span>
+            <kbd className="font-sans text-2xs text-faint">Ctrl J</kbd>
+          </button>
+        )}
       </div>
 
       <nav className="flex-1 overflow-y-auto px-3 pb-3" aria-label="Primary">
@@ -241,6 +252,22 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const { open: paletteOpen, setOpen: setPaletteOpen } = useCommandPalette();
   const { open: helpOpen, setOpen: setHelpOpen } = useShortcutsHelp();
+  const [ai, setAi] = useState<{ available: boolean; private: boolean } | null>(null);
+  const [askOpen, setAskOpen] = useState(false);
+  const [askSeed, setAskSeed] = useState<string | null>(null);
+
+  // Ctrl+J opens the assistant (Ctrl+K stays search).
+  useEffect(() => {
+    if (!ai?.available) return;
+    function onKey(e: KeyboardEvent) {
+      if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "j") {
+        e.preventDefault();
+        setAskOpen((o) => !o);
+      }
+    }
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [ai?.available]);
 
   // "g then <key>" quick navigation (skips when typing in a field).
   useEffect(() => {
@@ -294,6 +321,12 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
   }, [ready]);
 
   useEffect(() => {
+    if (me && me.role !== "patient") api.aiStatus().then(setAi).catch(() => setAi(null));
+  }, [me]);
+
+  const openAsk = ai?.available ? (seed?: string) => { setAskSeed(seed || null); setAskOpen(true); } : undefined;
+
+  useEffect(() => {
     setMobileOpen(false);
   }, [pathname]);
 
@@ -307,7 +340,8 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
       <a href="#main-content" className="sr-only focusable">Skip to main content</a>
 
       <aside className="fixed inset-y-0 left-0 w-[232px] hidden lg:block z-40" aria-label="Sidebar">
-        <Sidebar pathname={pathname} me={me} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)} />
+        <Sidebar pathname={pathname} me={me} onSearch={() => setPaletteOpen(true)} onHelp={() => setHelpOpen(true)}
+          onAsk={openAsk && (() => openAsk())} />
       </aside>
 
       {mobileOpen && (
@@ -315,7 +349,8 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
           <div className="absolute inset-0 bg-black/30 animate-fade" onClick={() => setMobileOpen(false)} />
           <aside className="absolute left-0 top-0 bottom-0 w-[264px] bg-paper border-r border-line animate-in" aria-label="Sidebar">
             <Sidebar pathname={pathname} me={me} onNavigate={() => setMobileOpen(false)}
-              onSearch={() => { setMobileOpen(false); setPaletteOpen(true); }} onHelp={() => setHelpOpen(true)} />
+              onSearch={() => { setMobileOpen(false); setPaletteOpen(true); }} onHelp={() => setHelpOpen(true)}
+              onAsk={openAsk && (() => { setMobileOpen(false); openAsk(); })} />
           </aside>
         </div>
       )}
@@ -332,6 +367,12 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
               <LogoMark size={22} />
             </Link>
             <div className="flex-1" />
+            {openAsk && (
+              <button onClick={() => openAsk()} aria-label="Ask the assistant"
+                className="w-9 h-9 rounded-md flex items-center justify-center text-ink hover:bg-ink/[0.05]">
+                <MessageSquareText size={18} />
+              </button>
+            )}
             <button onClick={() => setPaletteOpen(true)} aria-label="Search"
               className="w-9 h-9 rounded-md flex items-center justify-center text-ink hover:bg-ink/[0.05]">
               <Search size={18} />
@@ -354,7 +395,10 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
         </div>
       </div>
 
-      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} me={me} />
+      <CommandPalette open={paletteOpen} onClose={() => setPaletteOpen(false)} me={me}
+        onAsk={openAsk && ((q: string) => { setPaletteOpen(false); openAsk(q); })} />
+      <Assistant open={askOpen} onClose={() => setAskOpen(false)} me={me} seed={askSeed}
+        onSeedUsed={() => setAskSeed(null)} privateMode={ai?.private} />
       <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
   );

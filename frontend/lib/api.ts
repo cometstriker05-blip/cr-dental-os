@@ -85,19 +85,27 @@ function handleExpiredSession() {
 
 export async function throwForResponse(res: Response): Promise<never> {
   let message = res.statusText || "Something went wrong";
+  let explained = false;
   try {
     const body = await res.json();
     message = describeError(body?.detail, message);
+    explained = typeof body?.detail === "string";
   } catch {
     /* non-JSON error body */
   }
   // 502-504 and a bare 500 from the proxy mean the API itself couldn't be reached.
-  if (res.status >= 502 && res.status <= 504) message = "Can't reach the clinic server right now. Check your connection and try again.";
+  // A 503 the API explains itself (AI service busy, limit reached) keeps its message.
+  if (res.status >= 502 && res.status <= 504 && !(res.status === 503 && explained)) message = "Can't reach the clinic server right now. Check your connection and try again.";
   else if (res.status === 500) message = "Something went wrong on the server. Please try again.";
   throw new Error(message);
 }
 
-async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
+export type AiCard = {
+  id: string; tool: string; title: string; lines: [string, string][]; warnings: string[];
+  status: "pending" | "done" | "failed" | "cancelled" | "expired" | "missing" | "working"; message?: string; link?: string | null;
+};
+
+async function request<T>(path: string, options: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
   const token = getToken();
   const headers: Record<string, string> = {
     "Content-Type": "application/json",
@@ -111,7 +119,7 @@ async function request<T>(path: string, options: RequestInit = {}): Promise<T> {
   let res: Response | undefined;
   for (let attempt = 0; ; attempt++) {
     try {
-      res = await fetchWithTimeout(`${API_BASE}${path}`, { ...options, headers });
+      res = await fetchWithTimeout(`${API_BASE}${path}`, { ...options, headers }, options.timeoutMs);
       if (!isRead || attempt >= 2 || ![500, 502, 503, 504].includes(res.status)) break;
     } catch (err) {
       if (!isRead || attempt >= 2) throw err;
@@ -306,6 +314,19 @@ export const api = {
   setBranchHeadquarters: (id: string) => request<any>(`/branches/${id}/set-headquarters`, { method: "POST" }),
   branchesOverview: () => request<any>("/branches/overview"),
   branchStats: (id: string) => request<any>(`/branches/${id}/stats`),
+
+  // AI assistant, autopilot and AI settings
+  aiStatus: () => request<{ available: boolean; configured: boolean; assistant_enabled: boolean; provider: string | null; private: boolean }>("/ai/status"),
+  aiChat: (body: { messages: { role: string; text: string }[]; text: string; audio?: string; audio_mime?: string; page?: string }) =>
+    request<{ reply: string; steps: string[]; actions: AiCard[]; cost_usd: number }>("/ai/chat", { method: "POST", body: JSON.stringify(body), timeoutMs: 120_000 }),
+  aiConfirm: (id: string) => request<{ status: string; message: string; link?: string | null }>(`/ai/actions/${id}/confirm`, { method: "POST", timeoutMs: 90_000 }),
+  aiCancel: (id: string) => request<{ status: string; message: string }>(`/ai/actions/${id}/cancel`, { method: "POST" }),
+  aiSettings: () => request<any>("/ai/settings"),
+  saveAiSettings: (data: Record<string, any>) => request<any>("/ai/settings", { method: "PUT", body: JSON.stringify(data) }),
+  testAi: () => request<{ success: boolean; message: string }>("/ai/test", { method: "POST" }),
+  autopilot: () => request<any>("/ai/autopilot"),
+  runAutopilot: (automation: string) => request<any>(`/ai/autopilot/run?automation=${encodeURIComponent(automation)}`, { method: "POST", timeoutMs: 120_000 }),
+  aiBrief: () => request<{ brief: { date: string; text: string; today: boolean } | null }>("/ai/brief"),
 
   // Integration settings
   integrationCatalog: () => request<Record<string, string[]>>("/settings/integrations/catalog"),

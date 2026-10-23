@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { setClinic } from "@/lib/clinic";
 import PageHeader from "@/components/PageHeader";
 import WhatsAppTemplates from "@/components/WhatsAppTemplates";
+import AiSettings from "@/components/AiSettings";
 import { Button } from "@/components/ui/button";
 import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/Toast";
@@ -576,6 +577,7 @@ export default function SettingsPage() {
 
       <ClinicProfileCard canEdit={me?.role === "admin"} />
       <FeeScheduleSection canEdit={me?.role === "admin"} />
+      {me?.role === "admin" && <AiSettings Section={SettingsSection} />}
 
       <SettingsSection title="Connected services" blurb="Email, SMS, WhatsApp and AI providers. Changes apply straight away.">
       {error && !error.includes("permission") && <p className="text-sm text-danger mb-4">{error}</p>}

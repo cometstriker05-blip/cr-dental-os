@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import {
-  BellRing, Building2, CalendarCheck, CalendarDays, CalendarPlus, ChartColumn, CornerDownLeft, FlaskConical, Hourglass, House,
+  BellRing, Building2, MessageSquareText, CalendarCheck, CalendarDays, CalendarPlus, ChartColumn, CornerDownLeft, FlaskConical, Hourglass, House,
   Package, PenLine, PhoneCall, ReceiptIndianRupee, Search, Settings, UserCog, UserPlus, UserRound, Users, type LucideIcon,
 } from "lucide-react";
 import { api } from "@/lib/api";
@@ -52,7 +52,7 @@ export function useCommandPalette() {
   return { open, setOpen };
 }
 
-export default function CommandPalette({ open, onClose, me }: { open: boolean; onClose: () => void; me?: any }) {
+export default function CommandPalette({ open, onClose, me, onAsk }: { open: boolean; onClose: () => void; me?: any; onAsk?: (q: string) => void }) {
   const router = useRouter();
   const [query, setQuery] = useState("");
   const [patients, setPatients] = useState<any[]>([]);
@@ -100,8 +100,13 @@ export default function CommandPalette({ open, onClose, me }: { open: boolean; o
     const byGroup = (g: Entry["group"]) => visible.filter((e) => e.group === g).map((e) => ({
       id: "nav:" + e.href, label: e.label, group: g, icon: e.icon, action: go(e.href),
     }));
-    return [...pat, ...byGroup("Create"), ...byGroup("Go to")];
-  }, [query, patients, router, onClose, me]);
+    // A sentence is probably a request, not a search: offer it to the assistant first.
+    const ask: Cmd[] = onAsk && q.length > 2
+      ? [{ id: "ask", label: `Ask the assistant: “${query.trim()}”`, group: "Assistant", icon: MessageSquareText, action: () => onAsk(query.trim()) }]
+      : [];
+    const results = [...pat, ...byGroup("Create"), ...byGroup("Go to")];
+    return q.split(/\s+/).length >= 3 || results.length === 0 ? [...ask, ...results] : [...results, ...ask];
+  }, [query, patients, router, onClose, me, onAsk]);
 
   useEffect(() => { setActive(0); }, [query, patients.length]);
   useEffect(() => {

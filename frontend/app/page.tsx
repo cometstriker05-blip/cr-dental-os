@@ -93,6 +93,32 @@ function AttentionRow({ icon: Icon, tone, title, detail, href, action }: {
   );
 }
 
+// Written by the autopilot each morning (Settings -> AI); hidden when there isn't one.
+function MorningBrief({ role }: { role?: string }) {
+  const [brief, setBrief] = useState<{ date: string; text: string; today: boolean } | null>(null);
+  useEffect(() => {
+    if (role === "admin" || role === "doctor") api.aiBrief().then((r) => setBrief(r.brief)).catch(() => {});
+  }, [role]);
+  if (!brief) return null;
+  const lines = brief.text.split("\n").map((l) => l.replace(/^\s*[-•*]\s*/, "").replace(/\*\*/g, "").trim()).filter(Boolean);
+  const day = new Date(brief.date + "T00:00:00").toLocaleDateString("en-IN", { weekday: "short", day: "numeric", month: "short" });
+  return (
+    <section className="border border-line rounded-xl bg-surface px-5 py-4 mb-8">
+      <div className="flex items-baseline justify-between gap-3">
+        <h2 className="text-sm font-semibold text-ink">Morning brief</h2>
+        <span className="text-xs text-muted">{brief.today ? day : `${day} (yesterday's)`}</span>
+      </div>
+      <ul className="mt-2.5 space-y-1.5">
+        {lines.map((l, i) => (
+          <li key={i} className="flex gap-2.5 text-[13.5px] text-ink leading-relaxed">
+            <span className="text-faint select-none">·</span><span>{l}</span>
+          </li>
+        ))}
+      </ul>
+    </section>
+  );
+}
+
 export default function TodayPage() {
   const { toast } = useToast();
   const [summary, setSummary] = useState<any>(null);
@@ -108,7 +134,8 @@ export default function TodayPage() {
     load();
     api.me().then(setMe).catch(() => {});
     const t = setInterval(load, 60_000); // keep the front desk view fresh
-    return () => clearInterval(t);
+    window.addEventListener("dos:changed", load); // something was done from the assistant
+    return () => { clearInterval(t); window.removeEventListener("dos:changed", load); };
   }, [load]);
 
   async function advance(a: any) {
@@ -166,6 +193,7 @@ export default function TodayPage() {
         <div className="grid grid-cols-2 lg:grid-cols-4 gap-3">{Array.from({ length: 4 }).map((_, i) => <StatCardSkeleton key={i} />)}</div>
       ) : summary ? (
         <>
+          <MorningBrief role={me?.role} />
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
             <StatCard label="Visits today" value={`${done} of ${active.length}`} sub={waiting.length ? `${waiting.length} waiting now` : active.length ? "done so far" : "nothing booked yet"} href="/appointments" />
             <StatCard label="Collected today" value={formatINR(summary.revenue_today)} sub={`${formatINR(summary.revenue_this_month)} this month`} href="/billing" />
