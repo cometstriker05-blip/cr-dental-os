@@ -213,7 +213,7 @@ async def morning_brief(app, auth, db: Session, now: datetime, force=False):
             data["yesterday"].pop(key, None)
     prompt = BRIEF_PROMPT + json.dumps(data, default=str)[:30000]
     res = client.generate(db, [{"role": "user", "parts": [{"text": prompt}]}], feature="brief", user_id=None,
-                          max_output_tokens=2048)
+                          max_output_tokens=8192)
     text = res.text.strip()
     db.add(models.AiBrief(brief_date=now.date(), text=text))
     db.commit()

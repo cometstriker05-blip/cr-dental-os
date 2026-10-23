@@ -104,3 +104,11 @@ def test_ai_tables_are_created_on_first_use(db):
     settings = ai.get_settings(db)
     assert settings.monthly_budget_usd == 25.0
     assert set(ai.AI_TABLES) <= set(inspect(engine).get_table_names())
+
+
+def test_a_cut_off_answer_is_an_error_not_half_a_brief(vertex, db, monkeypatch):
+    cut = Resp(200, {"candidates": [{"finishReason": "MAX_TOKENS", "content": {"role": "model", "parts": [{"text": "- Yesterday's collections were"}]}}],
+                     "usageMetadata": {"promptTokenCount": 10, "candidatesTokenCount": 5}})
+    monkeypatch.setattr(ai.httpx, "Client", FakeHttp([cut]))
+    with pytest.raises(ai.AIError, match="cut off"):
+        ai.generate(db, [{"role": "user", "parts": [{"text": "hi"}]}], feature="brief")

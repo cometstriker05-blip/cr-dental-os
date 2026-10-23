@@ -261,6 +261,10 @@ def _parse(route: Route, data: dict, user_id, feature) -> Result:
     if not candidates:
         reason = (data.get("promptFeedback") or {}).get("blockReason")
         raise AIError(f"The AI declined to answer{f' ({reason})' if reason else ''}. Try rephrasing.")
+    if candidates[0].get("finishReason") == "MAX_TOKENS" and not any(
+            "functionCall" in p for p in (candidates[0].get("content") or {}).get("parts", [])):
+        _record(user_id, feature, route, data.get("usageMetadata") or {}, ok=False, error="cut off at MAX_TOKENS")
+        raise AIError("The AI's answer was cut off before it finished. Try a narrower question.")
     content = candidates[0].get("content") or {"role": "model", "parts": []}
     content.setdefault("role", "model")
     parts = content.get("parts") or []

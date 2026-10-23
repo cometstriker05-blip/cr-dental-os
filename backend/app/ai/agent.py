@@ -148,7 +148,7 @@ async def chat(app, authorization: str, db: Session, user, messages: list, text:
         steps, cards, reply, cost = [], [], "", 0.0
         for _ in range(MAX_ROUNDS):
             res = await client.agenerate(db, contents, feature="assistant", user_id=user.id, system=system,
-                                         tools=[t.declaration() for t in tools], max_output_tokens=4096)
+                                         tools=[t.declaration() for t in tools], max_output_tokens=8192)
             cost += res.cost_usd
             contents.append(res.content)
             if not res.function_calls:
