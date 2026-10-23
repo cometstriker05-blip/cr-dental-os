@@ -92,3 +92,15 @@ def test_diary_uses_vertex_when_configured(vertex, db, monkeypatch):
     out = document_scan._vision_extract(db, b"png", "image/png", "prompt", "Handwriting recognition")
     assert out["full_name"] == "Priya V"
     assert db.query(models.AiUsage).one().feature == "diary"
+
+
+def test_ai_tables_are_created_on_first_use(db):
+    from app.database import engine
+    from sqlalchemy import inspect, text
+    with engine.begin() as conn:
+        for t in reversed(ai.AI_TABLES):
+            conn.execute(text(f"DROP TABLE IF EXISTS {t}"))
+    assert "ai_settings" not in inspect(engine).get_table_names()
+    settings = ai.get_settings(db)
+    assert settings.monthly_budget_usd == 25.0
+    assert set(ai.AI_TABLES) <= set(inspect(engine).get_table_names())

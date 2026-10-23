@@ -23,6 +23,7 @@ from typing import Optional
 
 import httpx
 from sqlalchemy import func
+from sqlalchemy.exc import OperationalError, ProgrammingError
 from sqlalchemy.orm import Session
 
 from app import models
@@ -173,8 +174,27 @@ def routes(db: Session) -> list[Route]:
 
 # ---------- budget and metering ----------
 
+AI_TABLES = ["ai_settings", "ai_usage", "ai_actions", "autopilot_events", "ai_briefs"]
+
+
+def _ensure_tables(db: Session) -> None:
+    """Production doesn't auto-create schema (see app.main), so the first AI
+    request after a deploy creates the AI tables once. Idempotent; a racing
+    instance that loses just finds them there."""
+    from app.database import Base, engine
+    db.rollback()
+    try:
+        Base.metadata.create_all(bind=engine, tables=[Base.metadata.tables[t] for t in AI_TABLES], checkfirst=True)
+    except Exception:
+        pass
+
+
 def get_settings(db: Session) -> models.AiSettings:
-    row = db.query(models.AiSettings).first()
+    try:
+        row = db.query(models.AiSettings).first()
+    except (ProgrammingError, OperationalError):
+        _ensure_tables(db)
+        row = db.query(models.AiSettings).first()
     if not row:
         row = models.AiSettings(assistant_enabled=True, monthly_budget_usd=25.0, autopilot={})
         db.add(row)
