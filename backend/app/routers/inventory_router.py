@@ -72,7 +72,7 @@ def record_movement(
         if payload.quantity > item.quantity_on_hand:
             raise HTTPException(
                 status_code=400,
-                detail=f"Only {item.quantity_on_hand:g} {item.unit} of {item.name} left. If the count is wrong, correct it with Add first's wrong",
+                detail=f"Only {item.quantity_on_hand:g} {item.unit} of {item.name} left. If the count is wrong, correct it with Add first.",
             )
         item.quantity_on_hand -= payload.quantity
     elif payload.movement_type == models.StockMovementType.RECEIVE:

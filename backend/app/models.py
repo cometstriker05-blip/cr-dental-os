@@ -830,3 +830,85 @@ class ClinicProfile(Base):
     fee_schedule = Column(JSON, nullable=True)
     updated_by = Column(String, ForeignKey("users.id"), nullable=True)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# =========================================================================
+# AI: settings, a usage meter, and actions the assistant has prepared.
+# =========================================================================
+
+class AiSettings(Base):
+    """Single row. The clinic's switches and spending cap for AI features."""
+    __tablename__ = "ai_settings"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    assistant_enabled = Column(Boolean, default=True)
+    monthly_budget_usd = Column(Float, default=25.0)
+    # {"morning_brief": true, "appointment_reminders": false, ...}; see app/ai/autopilot.py
+    autopilot = Column(JSON, nullable=True)
+    brief_recipients = Column(String, nullable=True)  # comma-separated emails; defaults to admins
+    updated_by = Column(String, ForeignKey("users.id"), nullable=True)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class AiUsage(Base):
+    """One row per model call: what it was for and roughly what it cost."""
+    __tablename__ = "ai_usage"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    user_id = Column(String, ForeignKey("users.id"), nullable=True)
+    feature = Column(String, nullable=False)          # assistant, diary, dictation, brief...
+    provider = Column(String, nullable=False)         # vertex | studio
+    model = Column(String, nullable=False)
+    location = Column(String, nullable=True)
+    input_tokens = Column(Integer, default=0)
+    output_tokens = Column(Integer, default=0)
+    cost_usd = Column(Float, default=0.0)             # estimate from list prices
+    ok = Column(Boolean, default=True)
+    error = Column(String, nullable=True)
+
+
+class AiActionStatus(str, enum.Enum):
+    PENDING = "pending"
+    DONE = "done"
+    FAILED = "failed"
+    CANCELLED = "cancelled"
+    EXPIRED = "expired"
+
+
+class AiAction(Base):
+    """A change the assistant has prepared. Nothing happens until the person
+    who asked confirms it; the stored requests then run with their login."""
+    __tablename__ = "ai_actions"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    tool = Column(String, nullable=False)
+    preview = Column(JSON, nullable=False)    # what the confirmation card shows
+    requests = Column(JSON, nullable=False)   # [{"method", "path", "json"}] run in order on confirm
+    status = Column(Enum(AiActionStatus), default=AiActionStatus.PENDING, nullable=False)
+    result = Column(JSON, nullable=True)
+    executed_at = Column(DateTime, nullable=True)
+
+
+class AutopilotEvent(Base):
+    """What the autopilot did (or skipped) on a run, for the activity feed."""
+    __tablename__ = "autopilot_events"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    automation = Column(String, nullable=False)
+    summary = Column(String, nullable=False)
+    ok = Column(Boolean, default=True)
+    details = Column(JSON, nullable=True)
+
+
+class AiBrief(Base):
+    """The morning brief, kept so the Today page can show it."""
+    __tablename__ = "ai_briefs"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+    brief_date = Column(Date, nullable=False, index=True)
+    text = Column(Text, nullable=False)

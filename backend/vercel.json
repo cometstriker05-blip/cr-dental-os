@@ -2,13 +2,17 @@
   "$schema": "https://openapi.vercel.sh/vercel.json",
   "functions": {
     "api/index.py": {
-      "maxDuration": 60
+      "maxDuration": 120
     }
   },
   "crons": [
     {
       "path": "/api/voice/cron/process-schedules",
       "schedule": "0 8 * * *"
+    },
+    {
+      "path": "/api/ai/autopilot/cron",
+      "schedule": "30 1 * * *"
     }
   ],
   "regions": [

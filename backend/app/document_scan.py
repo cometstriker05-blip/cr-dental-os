@@ -254,17 +254,33 @@ def _gemini_extract(api_key: str, model: str, image_bytes: bytes, media_type: st
 def _vision_extract(db: Session, image_bytes: bytes, media_type: str, prompt: str, what: str) -> dict:
     """
     Runs the image through whichever vision provider is configured.
-    Anthropic is preferred when present (best accuracy); Gemini is the
-    free-tier alternative. If neither is set the caller gets a clear message
-    and the frontend falls back to on-device recognition.
+    Vertex AI (Google Cloud, set by env vars) comes first: paid terms, so
+    real patient data is fine, and it can stay in India. Then Anthropic, then
+    the free Gemini key. If none is set the caller gets a clear message and
+    the frontend falls back to on-device recognition.
     """
+    from app.ai import client as ai
+
+    errors = []
+    if ai.vertex_settings():
+        try:
+            res = ai.generate(db, [{"role": "user", "parts": [
+                {"inlineData": {"mimeType": media_type, "data": base64.b64encode(image_bytes).decode()}},
+                {"text": prompt}]}], feature="diary" if what.startswith("Handwriting") else "scan",
+                json_output=True, max_output_tokens=8192)
+            return _parse_json_reply(res.text)
+        except ai.AIError as e:
+            errors.append(f"Vertex AI: {e}")
+        except json.JSONDecodeError as e:
+            errors.append(f"Vertex AI returned unparseable JSON: {e}")
+
     anthropic_key = _get_anthropic_key(db)
     gemini_key, gemini_model = _get_gemini(db)
 
     if not anthropic_key and not gemini_key:
+        if errors:
+            raise NotificationError(f"{what} failed. " + " | ".join(errors))
         raise NotificationError(NOT_CONFIGURED_MESSAGE)
-
-    errors = []
     if anthropic_key:
         try:
             return _claude_extract(anthropic_key, image_bytes, media_type, prompt)

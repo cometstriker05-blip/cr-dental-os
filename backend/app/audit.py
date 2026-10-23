@@ -15,7 +15,7 @@ from app.database import SessionLocal
 from app import models
 
 
-def _write(user_id, method: str, path: str, status_code: int, ip: str | None):
+def _write(user_id, method: str, path: str, status_code: int, ip: str | None, source: str | None = None):
     try:
         db = SessionLocal()
         try:
@@ -25,7 +25,8 @@ def _write(user_id, method: str, path: str, status_code: int, ip: str | None):
                 action=f"{method} {path}",
                 resource_type=parts[1] if len(parts) > 1 else "unknown",
                 resource_id=None,
-                details={"status_code": status_code},
+                # "assistant" when the change was confirmed from an AI assistant card.
+                details={"status_code": status_code, **({"source": source} if source else {})},
                 ip_address=ip,
             ))
             db.commit()
@@ -47,6 +48,7 @@ class AuditLogMiddleware(BaseHTTPMiddleware):
                 request.url.path,
                 response.status_code,
                 request.client.host if request.client else None,
+                request.headers.get("x-dos-source"),
             )
             existing = response.background
             if existing is None:
