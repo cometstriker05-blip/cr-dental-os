@@ -23,6 +23,8 @@ class Script:
     async def __call__(self, db, contents, **kw):
         self.requests.append({"contents": json.loads(json.dumps(contents)), "tools": [t["name"] for t in kw.get("tools") or []]})
         turn = self.turns.pop(0)
+        if callable(turn):  # built from what the app sent back, e.g. a pending ref
+            turn = turn(self)
         if isinstance(turn, str):
             parts, calls = [{"text": turn}], []
         else:
@@ -208,3 +210,85 @@ def test_assistant_stays_off_on_the_free_key(monkeypatch, client, admin_headers)
                                                          "region": None, "models": [], "india_only": False})
     assert client.get("/api/ai/status", headers=admin_headers).json()["available"] is False
     assert chat(client, admin_headers, "hello").status_code == 503
+
+
+
+def _ref(script):
+    return script.last_function_responses()[0]["ref"]
+
+
+def test_register_then_book_in_one_go(monkeypatch, client, db, admin_headers, doctor):
+    day = at(10)[:10]
+    script = Script(monkeypatch, [
+        [("register_patient", {"full_name": "Test Maximus", "phone": "9150870183"})],
+        lambda sc: [("book_appointment", {"patient_id": _ref(sc), "doctor_id": doctor.id, "date": day, "start_time": "11:00"})],
+        "I've prepared both.",
+    ])
+    body = chat(client, admin_headers, "new patient Maximus 9150870183, book him tomorrow 11").json()
+    register, book = body["actions"]
+    assert book["after"] == ["Register a new patient"]
+    assert ["Patient", "Test Maximus · 9150870183"] in book["lines"]
+    assert db.query(models.Patient).filter(models.Patient.full_name == "Test Maximus").count() == 0
+
+    done = client.post(f"/api/ai/actions/{book['id']}/confirm", headers=admin_headers).json()
+    assert done["status"] == "done", done
+    assert [a["id"] for a in done["also"]] == [register["id"]] and done["also"][0]["status"] == "done"
+    p = db.query(models.Patient).filter(models.Patient.full_name == "Test Maximus").one()
+    assert db.query(models.Appointment).filter(models.Appointment.patient_id == p.id).count() == 1
+    # Confirming the registration card afterwards doesn't register twice.
+    again = client.post(f"/api/ai/actions/{register['id']}/confirm", headers=admin_headers).json()
+    assert again["status"] == "done"
+    assert db.query(models.Patient).filter(models.Patient.full_name == "Test Maximus").count() == 1
+
+
+def test_cancelled_first_step_stops_the_later_card(monkeypatch, client, db, admin_headers, doctor):
+    day = at(10)[:10]
+    Script(monkeypatch, [
+        [("register_patient", {"full_name": "Test Nila", "phone": "9150870199"})],
+        lambda sc: [("book_appointment", {"patient_id": _ref(sc), "doctor_id": doctor.id, "date": day, "start_time": "12:00"})],
+        "Prepared.",
+    ])
+    register, book = chat(client, admin_headers, "register Nila and book").json()["actions"]
+    client.post(f"/api/ai/actions/{register['id']}/cancel", headers=admin_headers)
+    out = client.post(f"/api/ai/actions/{book['id']}/confirm", headers=admin_headers).json()
+    assert out["status"] == "failed" and "cancelled" in out["message"]
+    assert db.query(models.Appointment).count() == 0
+
+
+def test_conversation_carries_on_and_notes_reach_the_model(monkeypatch, client, admin_headers, patient):
+    script = Script(monkeypatch, [
+        [("find_patients", {"query": patient.full_name[:4]})],
+        "Which doctor?\nChoices: Dr A | Dr B",
+        "Thanks.",
+    ])
+    first = chat(client, admin_headers, "book them").json()
+    assert first["conversation_id"]
+    client.post("/api/ai/chat", headers=admin_headers, json={
+        "text": "Dr A", "conversation_id": first["conversation_id"], "events": ["Book appointment: Cancelled"]})
+    contents = script.requests[-1]["contents"]
+    # The earlier lookup and its result are still there, then the new message with the note first.
+    assert any("functionResponse" in p for c in contents for p in c["parts"])
+    last = contents[-1]["parts"]
+    assert last[0]["text"].startswith("[Since your last reply: Book appointment: Cancelled") and last[-1]["text"] == "Dr A"
+    roles = [c["role"] for c in contents]
+    assert all(a != b or a == "user" for a, b in zip(roles, roles[1:]))
+
+
+def test_checklist_is_returned(monkeypatch, client, admin_headers):
+    Script(monkeypatch, [[("update_plan", {"steps": [{"step": "Find the patient", "status": "done"},
+                                                     {"step": "Book the visit", "status": "doing"}]})], "Working on it."])
+    body = chat(client, admin_headers, "big job").json()
+    assert body["plan"] == [{"step": "Find the patient", "status": "done"}, {"step": "Book the visit", "status": "doing"}]
+
+
+def test_long_jobs_pause_and_continue(monkeypatch, client, admin_headers, patient):
+    from app.ai import agent
+    monkeypatch.setattr(agent, "MAX_ROUNDS", 2)
+    q = {"query": patient.full_name[:4]}
+    script = Script(monkeypatch, [[("find_patients", q)], [("find_patients", q)], "All done."])
+    first = chat(client, admin_headers, "lots to do").json()
+    assert "Choices: Continue" in first["reply"]
+    client.post("/api/ai/chat", headers=admin_headers, json={"text": "continue", "conversation_id": first["conversation_id"]})
+    roles = [c["role"] for c in script.requests[-1]["contents"]]
+    # The paused turn was closed by the model before "continue", so roles still alternate.
+    assert roles[-2:] == ["model", "user"]

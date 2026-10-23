@@ -103,7 +103,10 @@ export async function throwForResponse(res: Response): Promise<never> {
 export type AiCard = {
   id: string; tool: string; title: string; lines: [string, string][]; warnings: string[];
   status: "pending" | "done" | "failed" | "cancelled" | "expired" | "missing" | "working"; message?: string; link?: string | null;
+  after?: string[];
 };
+
+export type AiPlanStep = { step: string; status: "todo" | "doing" | "done" };
 
 async function request<T>(path: string, options: RequestInit & { timeoutMs?: number } = {}): Promise<T> {
   const token = getToken();
@@ -317,9 +320,11 @@ export const api = {
 
   // AI assistant, autopilot and AI settings
   aiStatus: () => request<{ available: boolean; configured: boolean; assistant_enabled: boolean; provider: string | null; private: boolean }>("/ai/status"),
-  aiChat: (body: { messages: { role: string; text: string }[]; text: string; audio?: string; audio_mime?: string; page?: string }) =>
-    request<{ reply: string; steps: string[]; actions: AiCard[]; cost_usd: number }>("/ai/chat", { method: "POST", body: JSON.stringify(body), timeoutMs: 120_000 }),
-  aiConfirm: (id: string) => request<{ status: string; message: string; link?: string | null }>(`/ai/actions/${id}/confirm`, { method: "POST", timeoutMs: 90_000 }),
+  aiChat: (body: { text: string; audio?: string; audio_mime?: string; page?: string; conversation_id?: string | null; events?: string[] }) =>
+    request<{ reply: string; steps: string[]; actions: AiCard[]; plan: AiPlanStep[] | null; conversation_id: string; cost_usd: number }>(
+      "/ai/chat", { method: "POST", body: JSON.stringify(body), timeoutMs: 120_000 }),
+  aiConfirm: (id: string) => request<{ status: string; message: string; link?: string | null; also: { id: string; status: string; message: string; link?: string | null }[] }>(
+    `/ai/actions/${id}/confirm`, { method: "POST", timeoutMs: 90_000 }),
   aiCancel: (id: string) => request<{ status: string; message: string }>(`/ai/actions/${id}/cancel`, { method: "POST" }),
   aiSettings: () => request<any>("/ai/settings"),
   saveAiSettings: (data: Record<string, any>) => request<any>("/ai/settings", { method: "PUT", body: JSON.stringify(data) }),

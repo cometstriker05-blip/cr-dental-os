@@ -30,6 +30,9 @@ class ChatRequest(BaseModel):
     audio: Optional[str] = None
     audio_mime: str = "audio/wav"
     page: Optional[str] = Field(default=None, max_length=200)
+    conversation_id: Optional[str] = Field(default=None, max_length=64)
+    # Outcomes of cards since the last reply, e.g. "Register a new patient: Patient registered."
+    events: List[str] = Field(default=[], max_length=20)
 
 
 class AiSettingsIn(BaseModel):
@@ -75,7 +78,7 @@ async def ai_chat(payload: ChatRequest, request: Request, db: Session = Depends(
     try:
         return await agent.chat(request.app, _authorization(request), db, current_user,
                                 [m.model_dump() for m in payload.messages], payload.text, payload.audio, payload.audio_mime,
-                                payload.page)
+                                payload.page, payload.conversation_id, payload.events)
     except client.AIError as e:
         raise HTTPException(status_code=503, detail=str(e))
 

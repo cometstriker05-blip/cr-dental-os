@@ -178,7 +178,8 @@ def routes(db: Session) -> list[Route]:
 
 # ---------- budget and metering ----------
 
-AI_TABLES = ["ai_settings", "ai_usage", "ai_actions", "autopilot_events", "ai_briefs"]
+AI_TABLES = ["ai_settings", "ai_usage", "ai_actions", "autopilot_events", "ai_briefs", "ai_conversations"]
+_tables_checked = False
 
 
 def _ensure_tables(db: Session) -> None:
@@ -194,6 +195,10 @@ def _ensure_tables(db: Session) -> None:
 
 
 def get_settings(db: Session) -> models.AiSettings:
+    global _tables_checked
+    if not _tables_checked:  # once per server start: picks up AI tables added in later releases
+        _ensure_tables(db)
+        _tables_checked = True
     try:
         row = db.query(models.AiSettings).first()
     except (ProgrammingError, OperationalError):

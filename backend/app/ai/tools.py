@@ -124,8 +124,9 @@ class Prepared:
 class Ctx:
     """In-process access to the app's API as the signed-in person."""
 
-    def __init__(self, app, authorization: str, user, now: datetime):
+    def __init__(self, app, authorization: str, user, now: datetime, db=None):
         self.user = user
+        self.db = db
         self.role = user.role.value if hasattr(user.role, "value") else str(user.role)
         self.now = now
         self._http = httpx.AsyncClient(
@@ -174,7 +175,32 @@ class Ctx:
         names = ", ".join(f"{d['name']} ({d['id']})" for d in docs)
         raise ToolError(f"Doctor {value!r} not found or ambiguous. Doctors: {names}")
 
+    def pending(self, ref: str):
+        """A record a not-yet-confirmed card will create. Returns ("done", real_id)
+        once that card has run, or ("pending", request_body) while it waits."""
+        from app import models
+        action_id = str(ref).split("pending:", 1)[-1]
+        action = None
+        if self.db is not None:
+            action = self.db.query(models.AiAction).filter(models.AiAction.id == action_id,
+                                                           models.AiAction.user_id == self.user.id).first()
+        if not action:
+            raise ToolError(f"{ref} isn't a card from this conversation.")
+        if action.status == models.AiActionStatus.DONE and (action.result or {}).get("created_id"):
+            return "done", action.result["created_id"]
+        if action.status != models.AiActionStatus.PENDING:
+            raise ToolError(f"The card “{action.preview.get('title')}” was {action.status.value}; it can't be used.")
+        body = next((r.get("json") for r in action.requests if r["method"] == "POST" and r.get("json")), None) or {}
+        return "pending", body
+
     async def patient(self, value) -> dict:
+        if str(value).startswith("pending:"):
+            state, data = self.pending(value)
+            if state == "done":
+                value = data
+            else:
+                return {"id": value, "full_name": data.get("full_name", "New patient"), "phone": data.get("phone", ""),
+                        "email": data.get("email"), "allergies": data.get("allergies"), "pending": True}
         status, data = await self.request("GET", f"/api/patients/{value}")
         if status == 200:
             return data
@@ -185,6 +211,32 @@ class Ctx:
             raise ToolError(f"No patient matches {value!r}. Use find_patients, or register them first.")
         raise ToolError("Several patients match: " + "; ".join(
             f"{r['full_name']} {r['phone']} (id {r['id']})" for r in rows) + ". Ask which one.")
+
+
+async def _appointment(ctx: "Ctx", value) -> dict:
+    if str(value).startswith("pending:"):
+        state, data = ctx.pending(value)
+        if state == "done":
+            value = data
+        else:
+            p = await ctx.patient(data.get("patient_id"))
+            d = await ctx.doctor(data.get("doctor_id"))
+            return {**data, "id": value, "status": "scheduled", "patient_name": p["full_name"], "doctor_name": d["name"]}
+    return await ctx.get(f"/api/appointments/{value}")
+
+
+async def _invoice(ctx: "Ctx", value) -> dict:
+    if str(value).startswith("pending:"):
+        state, data = ctx.pending(value)
+        if state == "done":
+            value = data
+        else:
+            p = await ctx.patient(data.get("patient_id"))
+            total = sum(i["unit_price"] * i.get("quantity", 1) * (1 + i.get("tax_percent", 0) / 100)
+                        for i in data.get("items", [])) - float(data.get("discount") or 0)
+            return {"id": value, "invoice_number": "(new invoice)", "patient_name": p["full_name"], "total": total,
+                    "amount_paid": float((data.get("payment") or {}).get("amount") or 0)}
+    return await ctx.get(f"/api/billing/invoices/{value}")
 
 
 def _detail(data, status) -> str:
@@ -226,6 +278,9 @@ async def find_patients(ctx: Ctx, args):
 async def patient_overview(ctx: Ctx, args):
     p = await ctx.patient(args["patient_id"])
     pid = p["id"]
+    if p.get("pending"):
+        return {"id": pid, "name": p["full_name"], "phone": p["phone"],
+                "note": "Not registered yet: their registration card is waiting for confirmation. No history."}
     appts = [_appt_row(a) for a in await ctx.get("/api/appointments", patient_id=pid)]
     now = ctx.now.strftime("%Y-%m-%d %H:%M")
     invoices = [_invoice_row(i) for i in await ctx.get("/api/billing/invoices", patient_id=pid, limit=50)]
@@ -445,7 +500,7 @@ STATUS_LABELS = {"confirmed": "Confirmed", "checked_in": "Checked in", "in_progr
 
 
 async def prep_change_appointment(ctx: Ctx, args):
-    a = await ctx.get(f"/api/appointments/{args['appointment_id']}")
+    a = await _appointment(ctx, args["appointment_id"])
     start, end = parse_dt(a["start_time"]), parse_dt(a["end_time"])
     body, lines, warnings = {}, [["Patient", a.get("patient_name")], ["Currently", f"{when(start)} with {a.get('doctor_name')}"]], []
     if args.get("new_date") or args.get("new_start_time") or args.get("duration_minutes"):
@@ -510,7 +565,7 @@ async def prep_create_invoice(ctx: Ctx, args):
 
 
 async def prep_record_payment(ctx: Ctx, args):
-    inv = await ctx.get(f"/api/billing/invoices/{args['invoice_id']}")
+    inv = await _invoice(ctx, args["invoice_id"])
     balance = round(inv["total"] - inv["amount_paid"], 2)
     amount, method = float(args["amount"]), args.get("method") or "cash"
     warnings = ["That's more than the balance; it will be refused."] if amount > balance + 0.01 else []
@@ -523,7 +578,7 @@ async def prep_record_payment(ctx: Ctx, args):
 
 
 async def prep_send_reminder(ctx: Ctx, args):
-    a = await ctx.get(f"/api/appointments/{args['appointment_id']}")
+    a = await _appointment(ctx, args["appointment_id"])
     p = await ctx.patient(a["patient_id"])
     channel = args.get("channel") or "whatsapp"
     to = p.get("email") if channel == "email" else p.get("phone")

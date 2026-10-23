@@ -912,3 +912,15 @@ class AiBrief(Base):
     created_at = Column(DateTime, default=datetime.utcnow, index=True)
     brief_date = Column(Date, nullable=False, index=True)
     text = Column(Text, nullable=False)
+
+
+class AiConversation(Base):
+    """The assistant's working memory for one person's conversation: every
+    turn including its lookups, so follow-ups and answers continue the job."""
+    __tablename__ = "ai_conversations"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    user_id = Column(String, ForeignKey("users.id"), nullable=False, index=True)
+    turns = Column(JSON, nullable=False, default=list)   # [[content, ...], ...] oldest first
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

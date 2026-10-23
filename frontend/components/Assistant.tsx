@@ -3,13 +3,13 @@
 import { useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { ArrowUp, Check, Mic, RotateCcw, Square, X } from "lucide-react";
-import { api, type AiCard } from "@/lib/api";
+import { ArrowUp, Check, Circle, CircleDot, Mic, RotateCcw, Square, X } from "lucide-react";
+import { api, type AiCard, type AiPlanStep } from "@/lib/api";
 import { startRecording, voiceSupported, type Recording } from "@/lib/voice";
 
 type Item =
   | { kind: "user"; text: string; voiceSeconds?: number }
-  | { kind: "assistant"; text: string; steps: string[]; cards: AiCard[] }
+  | { kind: "assistant"; text: string; choices: string[]; steps: string[]; cards: AiCard[]; plan: AiPlanStep[] | null }
   | { kind: "error"; text: string };
 
 const SUGGESTIONS: Record<string, string[]> = {
@@ -33,16 +33,14 @@ const SUGGESTIONS: Record<string, string[]> = {
   ],
 };
 
-// One short line per action outcome, so the next turn knows what happened.
-function historyFor(items: Item[]) {
-  return items.flatMap((it) => {
-    if (it.kind === "user") return [{ role: "user", text: it.text || "(voice message)" }];
-    if (it.kind === "assistant") {
-      const outcomes = it.cards.map((c) => `[${c.title}: ${c.status === "pending" ? "waiting for confirmation" : c.message || c.status}]`);
-      return [{ role: "assistant", text: [it.text, ...outcomes].filter(Boolean).join("\n") }];
-    }
-    return [];
-  });
+// The assistant ends a question with "Choices: a | b | c"; those become buttons.
+function splitChoices(text: string): { text: string; choices: string[] } {
+  const lines = text.trimEnd().split("\n");
+  const last = lines[lines.length - 1] || "";
+  const m = last.match(/^\s*choices?\s*:\s*(.+)$/i);
+  if (!m) return { text, choices: [] };
+  const choices = m[1].split("|").map((c) => c.trim()).filter(Boolean).slice(0, 6);
+  return { text: lines.slice(0, -1).join("\n").trimEnd(), choices };
 }
 
 function Reply({ text }: { text: string }) {
@@ -63,16 +61,34 @@ function Reply({ text }: { text: string }) {
   );
 }
 
+function Plan({ plan }: { plan: AiPlanStep[] }) {
+  return (
+    <ol className="border border-line rounded-lg px-3.5 py-2.5 space-y-1.5">
+      {plan.map((s, i) => (
+        <li key={i} className="flex items-start gap-2 text-[13px]">
+          {s.status === "done" ? <Check size={14} className="mt-0.5 text-success shrink-0" />
+            : s.status === "doing" ? <CircleDot size={14} className="mt-0.5 text-clinical shrink-0" />
+              : <Circle size={14} className="mt-0.5 text-faint shrink-0" />}
+          <span className={s.status === "done" ? "text-muted line-through" : "text-ink"}>{s.step}</span>
+        </li>
+      ))}
+    </ol>
+  );
+}
+
 function ActionCard({ card, onConfirm, onCancel }: { card: AiCard; onConfirm: () => void; onCancel: () => void }) {
   return (
     <div className="border border-line rounded-lg bg-surface overflow-hidden">
       <div className="px-3.5 pt-3 pb-2.5">
         <p className="text-[13px] font-semibold text-ink">{card.title}</p>
+        {card.after && card.after.length > 0 && card.status === "pending" && (
+          <p className="text-xs text-muted mt-0.5">Also does first: {card.after.join(", ")}</p>
+        )}
         <dl className="mt-2 grid grid-cols-[minmax(76px,auto)_1fr] gap-x-3 gap-y-1 text-[13px]">
           {card.lines.map(([label, value], i) => (
             <div key={i} className="contents">
               <dt className="text-muted">{label}</dt>
-              <dd className="text-ink tabular-nums break-words">{value}</dd>
+              <dd className="text-ink tabular-nums break-words whitespace-pre-line">{value}</dd>
             </div>
           ))}
         </dl>
@@ -110,8 +126,9 @@ export default function Assistant({ open, onClose, me, seed, onSeedUsed, private
   const [seconds, setSeconds] = useState(0);
   const listRef = useRef<HTMLDivElement>(null);
   const inputRef = useRef<HTMLTextAreaElement>(null);
-  const itemsRef = useRef(items);
-  itemsRef.current = items;
+  const conversationRef = useRef<string | null>(null);
+  // Card outcomes since the last message, so the assistant knows what was confirmed or cancelled.
+  const eventsRef = useRef<string[]>([]);
 
   useEffect(() => {
     if (open) setTimeout(() => inputRef.current?.focus(), 50);
@@ -137,16 +154,29 @@ export default function Assistant({ open, onClose, me, seed, onSeedUsed, private
     return () => window.removeEventListener("keydown", onKey);
   }, [open, recording, onClose]);
 
+  function newConversation() {
+    setItems([]);
+    conversationRef.current = null;
+    eventsRef.current = [];
+  }
+
   async function send(text: string, audio?: { base64: string; seconds: number }) {
     if (busy || (!text.trim() && !audio)) return;
-    const history = historyFor(itemsRef.current);
+    const events = eventsRef.current;
+    eventsRef.current = [];
     setItems((cur) => [...cur, { kind: "user", text: text.trim(), voiceSeconds: audio ? Math.round(audio.seconds) : undefined }]);
     setInput("");
     setBusy(true);
     try {
-      const res = await api.aiChat({ messages: history, text: text.trim(), audio: audio?.base64, audio_mime: audio ? "audio/wav" : undefined, page: pathname });
-      setItems((cur) => [...cur, { kind: "assistant", text: res.reply, steps: res.steps || [], cards: res.actions || [] }]);
+      const res = await api.aiChat({
+        text: text.trim(), audio: audio?.base64, audio_mime: audio ? "audio/wav" : undefined, page: pathname,
+        conversation_id: conversationRef.current, events,
+      });
+      conversationRef.current = res.conversation_id;
+      const { text: reply, choices } = splitChoices(res.reply || "");
+      setItems((cur) => [...cur, { kind: "assistant", text: reply, choices, steps: res.steps || [], cards: res.actions || [], plan: res.plan }]);
     } catch (e: any) {
+      eventsRef.current = [...events, ...eventsRef.current];
       setItems((cur) => [...cur, { kind: "error", text: e.message || "Something went wrong. Try again." }]);
     } finally {
       setBusy(false);
@@ -159,19 +189,39 @@ export default function Assistant({ open, onClose, me, seed, onSeedUsed, private
       ? { ...it, cards: it.cards.map((c) => (c.id === id ? { ...c, ...patch } : c)) } : it));
   }
 
+  function cardTitle(id: string) {
+    for (const it of items) if (it.kind === "assistant") for (const c of it.cards) if (c.id === id) return c.title;
+    return "Card";
+  }
+
   async function confirm(card: AiCard) {
     updateCard(card.id, { status: "working" });
     try {
       const res = await api.aiConfirm(card.id);
+      for (const dep of res.also || []) {
+        updateCard(dep.id, { status: dep.status as AiCard["status"], message: dep.message, link: dep.link });
+        eventsRef.current.push(`${cardTitle(dep.id)}: ${dep.message}`);
+      }
       updateCard(card.id, { status: res.status as AiCard["status"], message: res.message, link: res.link });
+      eventsRef.current.push(`${card.title}: ${res.message}`);
       if (res.status === "done") window.dispatchEvent(new CustomEvent("dos:changed"));
     } catch (e: any) {
       updateCard(card.id, { status: "failed", message: e.message });
     }
   }
 
+  async function confirmAll(cards: AiCard[]) {
+    for (const c of cards) {
+      // A card may already have run as the first step of a later one.
+      const current = (document.querySelector(`[data-card="${c.id}"]`) as HTMLElement | null)?.dataset.status;
+      if (current && current !== "pending") continue;
+      await confirm(c);
+    }
+  }
+
   async function cancel(card: AiCard) {
     updateCard(card.id, { status: "cancelled" });
+    eventsRef.current.push(`${card.title}: cancelled by the person`);
     api.aiCancel(card.id).catch(() => {});
   }
 
@@ -204,6 +254,7 @@ export default function Assistant({ open, onClose, me, seed, onSeedUsed, private
 
   if (!open) return null;
   const suggestions = SUGGESTIONS[me?.role] || SUGGESTIONS.receptionist;
+  const lastIndex = items.length - 1;
 
   return (
     <div className="fixed z-50 inset-0 lg:inset-auto lg:top-2 lg:bottom-2 lg:right-2 lg:w-[420px] bg-surface lg:rounded-xl border border-line shadow-panel flex flex-col animate-in"
@@ -214,7 +265,7 @@ export default function Assistant({ open, onClose, me, seed, onSeedUsed, private
           <p className="text-xs text-muted leading-tight">{privateMode ? "Private. Changes wait for your confirmation." : "Changes wait for your confirmation."}</p>
         </div>
         {items.length > 0 && (
-          <button onClick={() => setItems([])} title="New conversation" aria-label="New conversation"
+          <button onClick={newConversation} title="New conversation" aria-label="New conversation"
             className="w-8 h-8 rounded-md flex items-center justify-center text-muted hover:text-ink hover:bg-ink/[0.05]">
             <RotateCcw size={16} />
           </button>
@@ -227,8 +278,8 @@ export default function Assistant({ open, onClose, me, seed, onSeedUsed, private
       <div ref={listRef} className="flex-1 overflow-y-auto px-4 py-4 space-y-4">
         {items.length === 0 && (
           <div className="pt-2">
-            <p className="text-[14px] text-ink">Ask about patients, the schedule, bills or stock, or tell it what to do.</p>
-            <p className="text-[13px] text-muted mt-1">English, Tamil or a mix. Type, or press the microphone and speak. Anything that changes a record shows a card first, and nothing happens until you confirm it.</p>
+            <p className="text-[14px] text-ink">Ask about patients, the schedule, bills or stock, or give it a whole job to do.</p>
+            <p className="text-[13px] text-muted mt-1">English, Tamil or a mix. Type, or press the microphone and speak. It asks if it needs something, and anything that changes a record shows a card first; nothing happens until you confirm it.</p>
             <div className="mt-4 flex flex-col gap-1.5">
               {suggestions.map((s) => (
                 <button key={s} onClick={() => send(s)}
@@ -251,6 +302,7 @@ export default function Assistant({ open, onClose, me, seed, onSeedUsed, private
             );
           }
           if (it.kind === "error") return <p key={i} className="text-[13px] text-danger">{it.text}</p>;
+          const pending = it.cards.filter((c) => c.status === "pending");
           return (
             <div key={i} className="space-y-2.5">
               {it.steps.length > 0 && (
@@ -258,8 +310,29 @@ export default function Assistant({ open, onClose, me, seed, onSeedUsed, private
                   {it.steps.map((s, j) => <li key={j} className="text-xs text-faint">{s}</li>)}
                 </ul>
               )}
+              {it.plan && it.plan.length > 0 && <Plan plan={it.plan} />}
               {it.text && <Reply text={it.text} />}
-              {it.cards.map((c) => <ActionCard key={c.id} card={c} onConfirm={() => confirm(c)} onCancel={() => cancel(c)} />)}
+              {it.cards.map((c) => (
+                <div key={c.id} data-card={c.id} data-status={c.status}>
+                  <ActionCard card={c} onConfirm={() => confirm(c)} onCancel={() => cancel(c)} />
+                </div>
+              ))}
+              {pending.length > 1 && (
+                <button onClick={() => confirmAll(pending)}
+                  className="h-8 px-3 rounded-md bg-primary text-onPrimary text-[13px] font-medium hover:bg-primaryDark">
+                  Confirm all ({pending.length})
+                </button>
+              )}
+              {i === lastIndex && it.choices.length > 0 && !busy && (
+                <div className="flex flex-wrap gap-1.5">
+                  {it.choices.map((c) => (
+                    <button key={c} onClick={() => send(c)}
+                      className="text-[13px] text-ink px-3 h-8 rounded-full border border-line hover:border-lineStrong hover:bg-paper/60">
+                      {c}
+                    </button>
+                  ))}
+                </div>
+              )}
             </div>
           );
         })}
