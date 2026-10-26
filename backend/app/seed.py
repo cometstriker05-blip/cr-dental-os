@@ -40,7 +40,10 @@ def _stamp_head() -> None:
 
 
 def run(email: str = "admin@dentalclinicos.com"):
-    Base.metadata.create_all(bind=engine)
+    """Sets up the database's first (default) clinic. More clinics are added from
+    the Dental OS owner console (POST /api/platform/clinics)."""
+    from app import tenancy
+    Base.metadata.create_all(bind=engine, tables=tenancy.tenant_tables())
     _stamp_head()
     db = SessionLocal()
     try:
@@ -57,6 +60,8 @@ def run(email: str = "admin@dentalclinicos.com"):
             must_change_password=True,
         ))
         db.commit()
+        tenancy.ensure_control()
+        tenancy.claim_email(email, tenancy.default())
         print(f"Created admin -> email: {email.strip().lower()} | one-time password: {password}")
         print("Sign in with it once; you'll be asked to choose your own password.")
     finally:

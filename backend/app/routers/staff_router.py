@@ -5,6 +5,7 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app import tenancy
 from app import models, schemas
 from app.auth import get_current_user, require_roles, password_problem, set_password
 
@@ -78,9 +79,15 @@ def update_staff(
         ).first()
         if taken:
             raise HTTPException(status_code=400, detail="Another account already uses this email")
+        if tenancy.email_in_use_elsewhere(data["email"], tenancy.current(db)):
+            raise HTTPException(status_code=400, detail="This email already signs in to another clinic on Dental OS.")
+    old_email = user.email
     for key, value in data.items():
         setattr(user, key, value.strip() if isinstance(value, str) else value)
     db.commit()
+    if "email" in data and data["email"] != (old_email or "").lower():
+        tenancy.claim_email(user.email, tenancy.current(db))
+        tenancy.release_email(old_email, tenancy.current(db))
     return user
 
 

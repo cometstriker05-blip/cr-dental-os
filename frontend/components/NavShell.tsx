@@ -18,7 +18,7 @@ import { AI_ENABLED } from "@/lib/config";
 import { getClinic, onClinicChange, setClinic } from "@/lib/clinic";
 
 // Reachable without signing in; rendered without the app chrome.
-const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password"]);
+const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password", "/platform"]);
 
 type NavItem = { href: string; label: string; icon: LucideIcon; roles?: string[]; hidden?: boolean };
 

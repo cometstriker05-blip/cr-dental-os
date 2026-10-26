@@ -16,10 +16,46 @@ Everything here is:
 ALTER TYPE ... ADD VALUE cannot run inside a transaction block on PostgreSQL,
 so those statements are executed on an AUTOCOMMIT connection.
 """
+from contextlib import contextmanager
+
 from sqlalchemy import text
 
 from app.database import Base, engine
 from app import models  # noqa: F401 — ensures every model is registered on Base
+
+
+@contextmanager
+def _connection(schema=None):
+    """Raw SQL here names tables without a schema. For the default clinic that's
+    the default schema, as before (autocommit). For any other clinic, run inside
+    one transaction with SET LOCAL search_path, which ends with the transaction,
+    so it can't leak to another request through the connection pooler. Each
+    statement gets a savepoint so one failure doesn't abort the rest."""
+    if not schema:
+        with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+            yield conn, False
+        return
+    with engine.begin() as conn:
+        if engine.dialect.name == "postgresql":
+            conn.execute(text(f'SET LOCAL search_path TO "{schema}"'))
+        yield conn, True
+
+
+def _run(conn, nested: bool, stmt: str, schema=None):
+    if engine.dialect.name == "sqlite" and schema:
+        stmt = _sqlite_qualify(stmt, schema)
+    if nested:
+        with conn.begin_nested():
+            return conn.execute(text(stmt))
+    return conn.execute(text(stmt))
+
+
+def _sqlite_qualify(stmt: str, schema: str) -> str:
+    """Tests only: SQLite has no search_path, so prefix the known tables."""
+    import re
+    names = sorted((t.name for t in Base.metadata.sorted_tables if t.schema is None), key=len, reverse=True)
+    pattern = r"\b(FROM|UPDATE|INTO|JOIN|TABLE)\s+(" + "|".join(names) + r")\b"
+    return re.sub(pattern, lambda m: f"{m.group(1)} {schema}.{m.group(2)}", stmt)
 
 # Values the ORM's IntegrationProvider enum expects to exist in Postgres.
 _INTEGRATION_PROVIDER_VALUES = [
@@ -55,24 +91,30 @@ _COLUMN_STATEMENTS = [
 _EXPECTED_TABLES = ["treatment_plans", "treatment_plan_items", "patient_documents", "clinic_profile"]
 
 
-def repair() -> dict:
+def repair(schema=None) -> dict:
+    """Repairs one clinic's tables: the default schema, or the given clinic schema."""
+    from app import tenancy
     report: dict = {"created_tables": [], "columns": [], "enum_values": [], "errors": []}
 
     # 1. Create any missing tables (and the enum types they depend on).
     #    checkfirst=True means existing tables are left completely untouched.
-    before = _existing_tables()
+    before = _existing_tables(schema)
     try:
-        Base.metadata.create_all(bind=engine, checkfirst=True)
+        Base.metadata.create_all(bind=tenancy._engine_for(schema), tables=tenancy.tenant_tables(), checkfirst=True)
     except Exception as e:
         report["errors"].append(f"create_all: {type(e).__name__}: {e}")
-    after = _existing_tables()
+    after = _existing_tables(schema)
     report["created_tables"] = sorted(after - before)
 
+    if engine.dialect.name != "postgresql":
+        report["status"] = {}
+        return report
+
     # 2. Additive columns.
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+    with _connection(schema) as (conn, nested):
         for stmt in _COLUMN_STATEMENTS:
             try:
-                conn.execute(text(stmt))
+                _run(conn, nested, stmt, schema)
                 report["columns"].append(stmt.split("ADD COLUMN IF NOT EXISTS ")[-1].split()[0] + ": ok")
             except Exception as e:
                 report["errors"].append(f"{stmt}: {type(e).__name__}: {e}")
@@ -80,21 +122,19 @@ def repair() -> dict:
         # 3. Enum values (must be autocommit — cannot run in a transaction block).
         for value in _INTEGRATION_PROVIDER_VALUES:
             try:
-                conn.execute(text(
-                    f"ALTER TYPE integrationprovider ADD VALUE IF NOT EXISTS '{value}'"
-                ))
+                _run(conn, nested, f"ALTER TYPE integrationprovider ADD VALUE IF NOT EXISTS '{value}'", schema)
                 report["enum_values"].append(f"{value}: ok")
             except Exception as e:
                 report["errors"].append(f"enum {value}: {type(e).__name__}: {e}")
 
-    report["status"] = _status()
+    report["status"] = _status(schema)
     return report
 
 
 _TEST_PREFIXES = ["ZZTEST", "DBCHECK"]
 
 
-def purge_test_data() -> dict:
+def purge_test_data(schema=None) -> dict:
     """
     Removes rows created by automated smoke tests (names starting with ZZTEST or
     DBCHECK) so they never show up in a real clinic's data. Deletes in
@@ -141,10 +181,10 @@ def purge_test_data() -> dict:
         ("users", "DELETE FROM users WHERE " + like.format(col="name")),
     ]
 
-    with engine.connect().execution_options(isolation_level="AUTOCOMMIT") as conn:
+    with _connection(schema) as (conn, nested):
         for label, stmt in steps:
             try:
-                res = conn.execute(text(stmt))
+                res = _run(conn, nested, stmt, schema)
                 if res.rowcount:
                     report["deleted"][label] = res.rowcount
             except Exception as e:
@@ -152,39 +192,40 @@ def purge_test_data() -> dict:
     return report
 
 
-def _existing_tables() -> set:
+def _existing_tables(schema=None) -> set:
     try:
-        with engine.connect() as conn:
-            rows = conn.execute(text(
-                "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
-            )).fetchall()
-        return {r[0] for r in rows}
+        from sqlalchemy import inspect
+        return set(inspect(engine).get_table_names(schema=schema))
     except Exception:
         return set()
 
 
-def _status() -> dict:
+def _status(schema=None) -> dict:
     """Read-back so the caller can confirm the fix actually landed."""
     out: dict = {}
+    if engine.dialect.name != "postgresql":
+        return out
+    where = schema or "public"
     try:
         with engine.connect() as conn:
             for tbl in _EXPECTED_TABLES:
                 r = conn.execute(text(
                     "SELECT EXISTS (SELECT 1 FROM information_schema.tables "
-                    "WHERE table_schema='public' AND table_name=:t)"
-                ), {"t": tbl}).scalar()
+                    "WHERE table_schema=:s AND table_name=:t)"
+                ), {"s": where, "t": tbl}).scalar()
                 out[f"table_{tbl}"] = bool(r)
 
             r = conn.execute(text(
                 "SELECT EXISTS (SELECT 1 FROM information_schema.columns "
-                "WHERE table_name='patients' AND column_name='chief_complaint')"
-            )).scalar()
+                "WHERE table_schema=:s AND table_name='patients' AND column_name='chief_complaint')"
+            ), {"s": where}).scalar()
             out["patients.chief_complaint"] = bool(r)
 
             labels = conn.execute(text(
                 "SELECT e.enumlabel FROM pg_enum e JOIN pg_type t ON t.oid = e.enumtypid "
-                "WHERE t.typname = 'integrationprovider' ORDER BY e.enumsortorder"
-            )).fetchall()
+                "JOIN pg_namespace n ON n.oid = t.typnamespace "
+                "WHERE t.typname = 'integrationprovider' AND n.nspname = :s ORDER BY e.enumsortorder"
+            ), {"s": where}).fetchall()
             out["integrationprovider_values"] = [r[0] for r in labels]
     except Exception as e:
         out["error"] = f"{type(e).__name__}: {e}"

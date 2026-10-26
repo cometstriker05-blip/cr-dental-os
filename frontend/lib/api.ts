@@ -10,6 +10,17 @@ export function setToken(token: string) {
   meCache = null;
 }
 
+// The clinic this device last signed in to, so the sign-in page can show its
+// name next time. Dental OS serves many clinics from one address.
+export function rememberClinic(clinic?: { slug: string; name: string } | null) {
+  if (!clinic) return;
+  try { localStorage.setItem("dental_os_clinic", JSON.stringify(clinic)); } catch {}
+}
+
+export function rememberedClinic(): { slug: string; name: string } | null {
+  try { return JSON.parse(localStorage.getItem("dental_os_clinic") || "null"); } catch { return null; }
+}
+
 export function clearToken() {
   localStorage.removeItem("dental_os_token");
   meCache = null;

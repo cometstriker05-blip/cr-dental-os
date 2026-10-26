@@ -29,8 +29,16 @@ PASSWORD = "Sm1le-Clinic"
 
 @pytest.fixture(autouse=True)
 def fresh_schema():
+    from app import tenancy
+    import glob as _glob
+    for path in _glob.glob(os.path.join(_db_dir, "test__t_*.db")):  # clinics created by earlier tests
+        try:
+            os.remove(path)
+        except OSError:
+            pass
     Base.metadata.drop_all(bind=engine)
     Base.metadata.create_all(bind=engine)
+    tenancy.reset_cache()
     yield
 
 

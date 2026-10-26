@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { api, setToken } from "@/lib/api";
+import { api, rememberClinic, setToken } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -30,6 +30,7 @@ function LoginForm() {
     try {
       const res = await api.login(email.trim(), password);
       setToken(res.access_token);
+      rememberClinic(res.clinic);
       router.replace(res.user?.must_change_password ? "/change-password" : "/");
     } catch (err: any) {
       setError(err.message || "Sign in failed");

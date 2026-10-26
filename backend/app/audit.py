@@ -15,9 +15,11 @@ from app.database import SessionLocal
 from app import models
 
 
-def _write(user_id, method: str, path: str, status_code: int, ip: str | None, source: str | None = None):
+def _write(user_id, method: str, path: str, status_code: int, ip: str | None, source: str | None = None,
+           tenant=None):
     try:
-        db = SessionLocal()
+        from app import tenancy
+        db = tenancy.session_for(tenant) if tenant is not None else SessionLocal()
         try:
             parts = path.strip("/").split("/")
             db.add(models.AuditLog(
@@ -49,6 +51,7 @@ class AuditLogMiddleware(BaseHTTPMiddleware):
                 response.status_code,
                 request.client.host if request.client else None,
                 request.headers.get("x-dos-source"),
+                getattr(request.state, "tenant", None),  # the clinic whose tables the request used
             )
             existing = response.background
             if existing is None:

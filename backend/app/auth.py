@@ -66,13 +66,22 @@ def _password_fingerprint(user: models.User) -> str:
     return hashlib.sha256(user.hashed_password.encode()).hexdigest()[:16]
 
 
-def create_reset_token(user: models.User) -> str:
+def create_reset_token(user: models.User, tenant_id: Optional[str] = None) -> str:
     expire = datetime.utcnow() + timedelta(minutes=RESET_TOKEN_MINUTES)
     return jwt.encode(
-        {"sub": user.id, "purpose": "password_reset", "pwf": _password_fingerprint(user), "exp": expire},
+        {"sub": user.id, "purpose": "password_reset", "pwf": _password_fingerprint(user), "exp": expire,
+         "tid": tenant_id},
         settings.secret_key,
         algorithm=settings.algorithm,
     )
+
+
+def reset_token_tenant(token: str) -> Optional[str]:
+    """Which clinic a reset link belongs to (None for links issued before multi-clinic)."""
+    try:
+        return jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm]).get("tid")
+    except JWTError:
+        return None
 
 
 def user_from_reset_token(token: str, db: Session) -> models.User:
@@ -103,11 +112,18 @@ def get_current_user(
     try:
         payload = jwt.decode(token, settings.secret_key, algorithms=[settings.algorithm])
         user_id: str = payload.get("sub")
-        if user_id is None or payload.get("purpose"):
-            # Purpose-scoped tokens (password reset) are never session tokens.
+        if user_id is None or payload.get("purpose") or payload.get("scope") == "platform":
+            # Purpose-scoped tokens (password reset) and owner-console tokens are never clinic sessions.
             raise credentials_exception
     except JWTError:
         raise credentials_exception
+
+    tenant = db.info.get("tenant")
+    if tenant is not None:
+        if payload.get("tid") and payload["tid"] != tenant.id:
+            raise credentials_exception
+        if not tenant.active:
+            raise HTTPException(status_code=403, detail="This clinic's Dental OS account is paused. Please contact Dental OS.")
 
     user = db.query(models.User).filter(models.User.id == user_id).first()
     if user is None or not user.is_active:

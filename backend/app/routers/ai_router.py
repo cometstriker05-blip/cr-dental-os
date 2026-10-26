@@ -158,7 +158,18 @@ async def autopilot_cron(request: Request, db: Session = Depends(get_db)):
     if not _cron_authorized(request):
         raise HTTPException(status_code=401, detail="Invalid or missing cron secret")
     from app.ai import autopilot
-    return await autopilot.run(request.app, db)
+    from app import tenancy
+    results = {}
+    for tenant in tenancy.all_tenants():  # every active clinic, each with its own switches
+        if not tenant.active:
+            continue
+        with tenancy.tenant_session(tenant) as tdb:
+            try:
+                results[tenant.slug] = await autopilot.run(request.app, tdb)
+            except Exception as e:  # one clinic's problem mustn't stop the others
+                results[tenant.slug] = {"error": f"{type(e).__name__}: {e}"[:200]}
+    # One clinic (the usual single-clinic install): keep the flat shape.
+    return next(iter(results.values())) if len(results) == 1 else results
 
 
 @router.post("/autopilot/run")

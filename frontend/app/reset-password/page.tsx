@@ -3,7 +3,7 @@
 import { Suspense, useState } from "react";
 import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
-import { api, setToken } from "@/lib/api";
+import { api, rememberClinic, setToken } from "@/lib/api";
 import { Button } from "@/components/ui/button";
 import AuthLayout from "@/components/AuthLayout";
 import PasswordField, { passwordIsValid } from "@/components/PasswordField";
@@ -37,6 +37,7 @@ function ResetForm() {
     try {
       const res = await api.resetPassword(token, password);
       setToken(res.access_token);
+      rememberClinic(res.clinic);
       router.replace("/");
     } catch (err: any) {
       setError(err.message);

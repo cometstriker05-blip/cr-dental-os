@@ -1,4 +1,4 @@
-from fastapi import APIRouter, Depends, HTTPException
+from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session
 
 from app import models
@@ -10,16 +10,24 @@ from app.schema_repair import repair, purge_test_data, _status
 router = APIRouter(prefix="/api/admin", tags=["admin"])
 
 
+def _schema(request: Request):
+    """The signed-in admin's own clinic; these tools never touch another clinic."""
+    tenant = getattr(request.state, "tenant", None)
+    return tenant.schema if tenant is not None else None
+
+
 @router.get("/schema-status")
 def schema_status(
+    request: Request,
     current_user: models.User = Depends(require_roles(models.UserRole.ADMIN)),
 ):
     """Read-only: reports whether production's schema matches what the app expects."""
-    return _status()
+    return _status(_schema(request))
 
 
 @router.post("/repair-schema")
 def repair_schema(
+    request: Request,
     current_user: models.User = Depends(require_roles(models.UserRole.ADMIN)),
 ):
     """
@@ -27,11 +35,12 @@ def repair_schema(
     columns, missing enum values). Admin-only. Takes no input — the statements
     are fixed in code, so this cannot run arbitrary SQL.
     """
-    return repair()
+    return repair(_schema(request))
 
 
 @router.post("/purge-test-data")
 def purge(
+    request: Request,
     current_user: models.User = Depends(require_roles(models.UserRole.ADMIN)),
 ):
     """
@@ -39,7 +48,7 @@ def purge(
     ZZTEST or DBCHECK only. Admin-only, hardcoded prefixes, no caller input,
     so real clinic records can never be matched.
     """
-    return purge_test_data()
+    return purge_test_data(_schema(request))
 
 
 @router.post("/recalc-invoices")

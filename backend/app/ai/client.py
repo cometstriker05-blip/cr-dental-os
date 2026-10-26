@@ -179,26 +179,27 @@ def routes(db: Session) -> list[Route]:
 # ---------- budget and metering ----------
 
 AI_TABLES = ["ai_settings", "ai_usage", "ai_actions", "autopilot_events", "ai_briefs", "ai_conversations"]
-_tables_checked = False
+_tables_checked: set = set()  # schemas already checked this process
 
 
 def _ensure_tables(db: Session) -> None:
     """Production doesn't auto-create schema (see app.main), so the first AI
-    request after a deploy creates the AI tables once. Idempotent; a racing
-    instance that loses just finds them there."""
-    from app.database import Base, engine
+    request after a deploy creates the AI tables once, in the requesting
+    clinic's schema. Idempotent; a racing instance that loses just finds them there."""
+    from app.database import Base
     db.rollback()
     try:
-        Base.metadata.create_all(bind=engine, tables=[Base.metadata.tables[t] for t in AI_TABLES], checkfirst=True)
+        Base.metadata.create_all(bind=db.get_bind(), tables=[Base.metadata.tables[t] for t in AI_TABLES], checkfirst=True)
     except Exception:
         pass
 
 
 def get_settings(db: Session) -> models.AiSettings:
-    global _tables_checked
-    if not _tables_checked:  # once per server start: picks up AI tables added in later releases
+    tenant = db.info.get("tenant")
+    key = tenant.schema if tenant is not None else None
+    if key not in _tables_checked:  # once per clinic per server start: picks up AI tables added in later releases
         _ensure_tables(db)
-        _tables_checked = True
+        _tables_checked.add(key)
     try:
         row = db.query(models.AiSettings).first()
     except (ProgrammingError, OperationalError):
@@ -233,11 +234,19 @@ def estimate_cost(model: str, input_tokens: int, output_tokens: int) -> float:
     return round(input_tokens / 1e6 * price_in + output_tokens / 1e6 * price_out, 6)
 
 
-def _record(user_id, feature, route: Route, usage: dict, ok=True, error=None) -> float:
+def _side_session(db: Session) -> Session:
+    """A separate session on the same clinic's tables, so metering commits independently."""
+    from sqlalchemy.orm import Session as _S
+    side = _S(bind=db.get_bind(), expire_on_commit=False)
+    side.info.update(db.info)
+    return side
+
+
+def _record(db_or_none, user_id, feature, route: Route, usage: dict, ok=True, error=None) -> float:
     inp = int(usage.get("promptTokenCount") or 0)
     out = int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0)
     cost = estimate_cost(route.model, inp, out)
-    db = SessionLocal()
+    db = _side_session(db_or_none) if db_or_none is not None else SessionLocal()
     try:
         db.add(models.AiUsage(user_id=user_id, feature=feature, provider=route.provider, model=route.model,
                               location=route.location, input_tokens=inp, output_tokens=out, cost_usd=cost,
@@ -265,14 +274,14 @@ def _body(contents, system, tools, json_output, max_output_tokens, temperature):
     return body
 
 
-def _parse(route: Route, data: dict, user_id, feature) -> Result:
+def _parse(db: Session, route: Route, data: dict, user_id, feature) -> Result:
     candidates = data.get("candidates") or []
     if not candidates:
         reason = (data.get("promptFeedback") or {}).get("blockReason")
         raise AIError(f"The AI declined to answer{f' ({reason})' if reason else ''}. Try rephrasing.")
     if candidates[0].get("finishReason") == "MAX_TOKENS" and not any(
             "functionCall" in p for p in (candidates[0].get("content") or {}).get("parts", [])):
-        _record(user_id, feature, route, data.get("usageMetadata") or {}, ok=False, error="cut off at MAX_TOKENS")
+        _record(db, user_id, feature, route, data.get("usageMetadata") or {}, ok=False, error="cut off at MAX_TOKENS")
         raise AIError("The AI's answer was cut off before it finished. Try a narrower question.")
     content = candidates[0].get("content") or {"role": "model", "parts": []}
     content.setdefault("role", "model")
@@ -281,7 +290,7 @@ def _parse(route: Route, data: dict, user_id, feature) -> Result:
     calls = [{"name": p["functionCall"]["name"], "args": p["functionCall"].get("args") or {},
               "id": p["functionCall"].get("id")} for p in parts if "functionCall" in p]
     usage = data.get("usageMetadata") or {}
-    cost = _record(user_id, feature, route, usage)
+    cost = _record(db, user_id, feature, route, usage)
     return Result(content, text, calls, route.model, route.provider,
                   int(usage.get("promptTokenCount") or 0),
                   int(usage.get("candidatesTokenCount") or 0) + int(usage.get("thoughtsTokenCount") or 0), cost,
@@ -295,9 +304,9 @@ def _error_text(resp) -> str:
         return resp.text[:300]
 
 
-def _fail(user_id, feature, errors: list, statuses: list):
+def _fail(source_db, user_id, feature, errors: list, statuses: list):
     """Log the technical detail for the admin; tell staff something they can act on."""
-    db = SessionLocal()
+    db = _side_session(source_db) if source_db is not None else SessionLocal()
     try:
         db.add(models.AiUsage(user_id=user_id, feature=feature, provider="vertex" if vertex_settings() else "studio",
                               model="-", ok=False, error=" | ".join(errors)[:300]))
@@ -327,12 +336,12 @@ def generate(db: Session, contents: list, *, feature: str, user_id: Optional[str
                 if resp.status_code not in BUSY:
                     break
             if resp.status_code == 200:
-                return _parse(route, resp.json(), user_id, feature)
+                return _parse(db, route, resp.json(), user_id, feature)
             statuses.append(resp.status_code)
             errors.append(f"{route.model}@{route.location or 'studio'}: {resp.status_code} {_error_text(resp)}")
             if resp.status_code not in RETRYABLE:
                 break
-    _fail(user_id, feature, errors, statuses)
+    _fail(db, user_id, feature, errors, statuses)
 
 
 async def agenerate(db: Session, contents: list, *, feature: str, user_id: Optional[str] = None, system: str = None,
@@ -353,9 +362,9 @@ async def agenerate(db: Session, contents: list, *, feature: str, user_id: Optio
                 if resp.status_code not in BUSY:
                     break
             if resp.status_code == 200:
-                return _parse(route, resp.json(), user_id, feature)
+                return _parse(db, route, resp.json(), user_id, feature)
             statuses.append(resp.status_code)
             errors.append(f"{route.model}@{route.location or 'studio'}: {resp.status_code} {_error_text(resp)}")
             if resp.status_code not in RETRYABLE:
                 break
-    _fail(user_id, feature, errors, statuses)
+    _fail(db, user_id, feature, errors, statuses)

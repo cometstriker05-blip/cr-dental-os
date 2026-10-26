@@ -335,13 +335,27 @@ def _cron_authorized(request: Request) -> bool:
 
 
 @router.api_route("/cron/process-schedules", methods=["GET", "POST"])
-def process_schedules(request: Request, db: Session = Depends(get_db)):
+def process_schedules(request: Request):
     """Vercel Cron sends GET requests; POST is also accepted for manual/curl
     testing and for external schedulers (GitHub Actions, cron-job.org) that
-    prefer POST."""
+    prefer POST. Runs for every active clinic, each in its own tables."""
     if not _cron_authorized(request):
         raise HTTPException(status_code=401, detail="Invalid or missing cron secret")
+    from app import tenancy
+    results = {}
+    for tenant in tenancy.all_tenants():
+        if not tenant.active:
+            continue
+        with tenancy.tenant_session(tenant) as db:
+            try:
+                results[tenant.slug] = _process_schedules(db)
+            except Exception as e:
+                db.rollback()
+                results[tenant.slug] = {"error": f"{type(e).__name__}: {e}"[:200]}
+    return next(iter(results.values())) if len(results) == 1 else results
 
+
+def _process_schedules(db: Session) -> dict:
     _queue_payment_reminders(db)
 
     persona = db.query(models.VoicePersonaSettings).first()

@@ -924,3 +924,53 @@ class AiConversation(Base):
     turns = Column(JSON, nullable=False, default=list)   # [[content, ...], ...] oldest first
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+# =========================================================================
+# Multi-clinic control tables (schema "dos_control"). Every clinic's own data
+# lives in its own Postgres schema with the tables above; these few tables
+# sit outside all of them: which clinics exist, which clinic each sign-in
+# email belongs to, and the Dental OS owners who run the platform.
+# =========================================================================
+
+CONTROL_SCHEMA = "dos_control"
+
+
+class TenantStatus(str, enum.Enum):
+    ACTIVE = "active"
+    SUSPENDED = "suspended"
+
+
+class Tenant(Base):
+    __tablename__ = "tenants"
+    __table_args__ = {"schema": CONTROL_SCHEMA}
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    slug = Column(String, unique=True, nullable=False)          # e.g. "cr-dental-care"
+    name = Column(String, nullable=False)
+    schema_name = Column(String, nullable=True)                 # NULL = the database's default schema (the first clinic)
+    status = Column(Enum(TenantStatus, schema=CONTROL_SCHEMA), default=TenantStatus.ACTIVE, nullable=False)
+    invoice_prefix = Column(String, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class UserDirectory(Base):
+    """Sign-in email -> clinic, so one shared sign-in page finds the right clinic."""
+    __tablename__ = "user_directory"
+    __table_args__ = {"schema": CONTROL_SCHEMA}
+
+    email = Column(String, primary_key=True)                    # lower-case
+    tenant_id = Column(String, ForeignKey(f"{CONTROL_SCHEMA}.tenants.id"), nullable=False, index=True)
+
+
+class PlatformUser(Base):
+    """Dental OS owners: create and pause clinics. Not staff of any clinic."""
+    __tablename__ = "platform_users"
+    __table_args__ = {"schema": CONTROL_SCHEMA}
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    email = Column(String, unique=True, nullable=False)
+    name = Column(String, nullable=False)
+    hashed_password = Column(String, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    last_login_at = Column(DateTime, nullable=True)

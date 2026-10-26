@@ -32,7 +32,9 @@ def _generate_invoice_number(db: Session) -> str:
     Sequential, gap-free numbering is what accountants and GST records expect;
     older random INV-YYYYMMDD-#### numbers keep working alongside.
     """
-    prefix = f"{INVOICE_PREFIX}/{_financial_year(clinic_today())}/"
+    tenant = db.info.get("tenant")  # each clinic has its own numbering prefix
+    clinic_prefix = (tenant.invoice_prefix if tenant is not None else None) or INVOICE_PREFIX
+    prefix = f"{clinic_prefix}/{_financial_year(clinic_today())}/"
     existing = db.query(models.Invoice.invoice_number).filter(
         models.Invoice.invoice_number.like(f"{prefix}%")
     ).all()

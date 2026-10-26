@@ -7,10 +7,11 @@ from sqlalchemy import func
 from sqlalchemy.orm import Session
 
 from app.database import get_db
+from app import tenancy
 from app import models, schemas
 from app.auth import (
     verify_password, hash_password, create_access_token, get_current_user, require_roles,
-    password_problem, set_password, create_reset_token, user_from_reset_token,
+    password_problem, set_password, create_reset_token, user_from_reset_token, reset_token_tenant,
     MAX_FAILED_LOGINS, LOCKOUT_MINUTES, RESET_TOKEN_MINUTES,
 )
 from app.notifications import send_email, NotificationError
@@ -35,9 +36,22 @@ def _reset_link_base(request: Request) -> str:
     return origin if origin in allowed else ""
 
 
-def _issue_token(user: models.User) -> schemas.Token:
-    token = create_access_token({"sub": user.id, "role": user.role.value})
-    return schemas.Token(access_token=token, user=user)
+def _issue_token(user: models.User, db: Session) -> schemas.Token:
+    tenant = tenancy.current(db)
+    claims = {"sub": user.id, "role": user.role.value}
+    if tenant is not None:
+        claims["tid"] = tenant.id  # which clinic's tables this session reads (app.tenancy)
+    clinic = schemas.ClinicRef(slug=tenant.slug, name=tenant.name) if tenant is not None else None
+    return schemas.Token(access_token=create_access_token(claims), user=user, clinic=clinic)
+
+
+def _clinic_session_for_email(email: str, db: Session):
+    """Sign-in happens before anyone is known: the email decides the clinic.
+    Emails not in the directory yet (older installs) belong to the default clinic."""
+    tenant = tenancy.for_email(email) or tenancy.default()
+    if tenancy.current(db) and tenancy.current(db).id == tenant.id:
+        return db, False
+    return tenancy.session_for(tenant), True
 
 
 @router.post("/register", response_model=schemas.UserOut)
@@ -50,6 +64,8 @@ def register(
     existing = db.query(models.User).filter(func.lower(models.User.email) == payload.email.strip().lower()).first()
     if existing:
         raise HTTPException(status_code=400, detail="Email already registered")
+    if tenancy.email_in_use_elsewhere(payload.email, tenancy.current(db)):
+        raise HTTPException(status_code=400, detail="This email already signs in to another clinic on Dental OS.")
     problem = password_problem(payload.password)
     if problem:
         raise HTTPException(status_code=400, detail=problem)
@@ -69,13 +85,25 @@ def register(
     )
     db.add(user)
     db.commit()
+    tenancy.claim_email(user.email, tenancy.current(db))
     return user
 
 
 @router.post("/login", response_model=schemas.Token)
-def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
+def login(payload: schemas.LoginRequest, request_db: Session = Depends(get_db)):
+    db, opened = _clinic_session_for_email(payload.email, request_db)
+    try:
+        return _login(payload, db)
+    finally:
+        if opened:
+            db.close()
+
+
+def _login(payload: schemas.LoginRequest, db: Session) -> schemas.Token:
     user = db.query(models.User).filter(func.lower(models.User.email) == payload.email.strip().lower()).first()
     now = datetime.utcnow()
+    if user and not tenancy.current(db).active:
+        raise HTTPException(status_code=403, detail="This clinic's Dental OS account is paused. Please contact Dental OS.")
 
     if user and user.locked_until and user.locked_until > now:
         minutes = max(1, int((user.locked_until - now).total_seconds() // 60) + 1)
@@ -100,7 +128,8 @@ def login(payload: schemas.LoginRequest, db: Session = Depends(get_db)):
     user.locked_until = None
     user.last_login_at = now
     db.commit()
-    return _issue_token(user)
+    tenancy.claim_email(user.email, tenancy.current(db))  # older installs: fill the directory in as people sign in
+    return _issue_token(user, db)
 
 
 @router.get("/me", response_model=schemas.UserOut)
@@ -140,11 +169,20 @@ def change_password(
     set_password(current_user, payload.new_password)
     db.commit()
     # Other sessions are now revoked; hand this one a fresh token.
-    return _issue_token(current_user)
+    return _issue_token(current_user, db)
 
 
 @router.post("/forgot-password")
-def forgot_password(payload: schemas.ForgotPasswordRequest, request: Request, db: Session = Depends(get_db)):
+def forgot_password(payload: schemas.ForgotPasswordRequest, request: Request, request_db: Session = Depends(get_db)):
+    db, opened = _clinic_session_for_email(payload.email, request_db)
+    try:
+        return _forgot_password(payload, request, db)
+    finally:
+        if opened:
+            db.close()
+
+
+def _forgot_password(payload: schemas.ForgotPasswordRequest, request: Request, db: Session):
     """
     Emails a single-use reset link. Always answers the same way whether or not
     the email exists, so this can't be used to discover staff accounts.
@@ -162,7 +200,8 @@ def forgot_password(payload: schemas.ForgotPasswordRequest, request: Request, db
     if not base:
         logger.warning("Password reset requested but no trusted APP_URL/CORS origin is configured")
         return generic
-    link = f"{base}/reset-password?token={create_reset_token(user)}"
+    tenant = tenancy.current(db)
+    link = f"{base}/reset-password?token={create_reset_token(user, tenant.id)}&clinic={tenant.slug}"
     body = (
         f"Hi {user.name},\n\n"
         f"We received a request to reset your Clinic OS password. Use the link below "
@@ -179,7 +218,18 @@ def forgot_password(payload: schemas.ForgotPasswordRequest, request: Request, db
 
 
 @router.post("/reset-password", response_model=schemas.Token)
-def reset_password(payload: schemas.ResetPasswordRequest, db: Session = Depends(get_db)):
+def reset_password(payload: schemas.ResetPasswordRequest, request_db: Session = Depends(get_db)):
+    tid = reset_token_tenant(payload.token)
+    tenant = tenancy.by_id(tid) if tid else tenancy.current(request_db)
+    db = tenancy.session_for(tenant) if tenant and tenant != tenancy.current(request_db) else request_db
+    try:
+        return _reset_password(payload, db)
+    finally:
+        if db is not request_db:
+            db.close()
+
+
+def _reset_password(payload: schemas.ResetPasswordRequest, db: Session):
     user = user_from_reset_token(payload.token, db)
     problem = password_problem(payload.new_password)
     if problem:
@@ -187,4 +237,4 @@ def reset_password(payload: schemas.ResetPasswordRequest, db: Session = Depends(
     set_password(user, payload.new_password)
     user.last_login_at = datetime.utcnow()
     db.commit()
-    return _issue_token(user)
+    return _issue_token(user, db)

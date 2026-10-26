@@ -249,7 +249,11 @@ async def run(app, db: Session, only: list = None, force=False) -> dict:
     admin = _admin(db)
     if not admin:
         return {"error": "No active admin to act as."}
-    auth = "Bearer " + create_access_token({"sub": admin.id, "role": admin.role.value})
+    claims = {"sub": admin.id, "role": admin.role.value}
+    tenant = db.info.get("tenant")
+    if tenant is not None:
+        claims["tid"] = tenant.id  # in-app requests then use this clinic's tables
+    auth = "Bearer " + create_access_token(claims)
     now = clinic_now()
     results = {}
     for key, runner in RUNNERS.items():

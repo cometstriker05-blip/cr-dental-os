@@ -40,7 +40,10 @@ async def upload_document(
         raise HTTPException(status_code=400, detail="Empty file")
 
     try:
-        path = storage.upload_file(patient_id, file.filename or "file", data, file.content_type or "application/octet-stream")
+        # Other clinics' files sit under their own folder in the shared bucket.
+        tenant = db.info.get("tenant")
+        folder = f"clinics/{tenant.slug}/{patient_id}" if tenant is not None and tenant.schema else patient_id
+        path = storage.upload_file(folder, file.filename or "file", data, file.content_type or "application/octet-stream")
     except storage.StorageError as e:
         raise HTTPException(status_code=400, detail=str(e))
 

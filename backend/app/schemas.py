@@ -48,10 +48,16 @@ class UserOut(BaseModel):
     last_login_at: Optional[UtcDatetime] = None
 
 
+class ClinicRef(BaseModel):
+    slug: str
+    name: str
+
+
 class Token(BaseModel):
     access_token: str
     token_type: str = "bearer"
     user: UserOut
+    clinic: Optional[ClinicRef] = None  # which clinic this sign-in belongs to
 
 
 class LoginRequest(BaseModel):

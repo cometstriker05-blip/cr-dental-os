@@ -50,8 +50,12 @@ ReadSessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=_read_en
 
 
 def get_db(request: Request = None):  # type: ignore[assignment]
-    factory = ReadSessionLocal if request is not None and request.method == "GET" else SessionLocal
-    db = factory()
+    """A session pointed at the requesting clinic's tables (see app.tenancy)."""
+    from app import tenancy
+    tenant = tenancy.resolve(request)
+    if request is not None:
+        request.state.tenant = tenant
+    db = tenancy.session_for(tenant, read=request is not None and request.method == "GET")
     try:
         yield db
     finally:

@@ -78,7 +78,9 @@ def _demo_letterhead(db) -> None:
 
 
 def run(force: bool = False):
-    Base.metadata.create_all(bind=engine)
+    from app import tenancy
+    Base.metadata.create_all(bind=engine, tables=tenancy.tenant_tables())
+    tenancy.ensure_control()
     db = SessionLocal()
     try:
         if db.query(models.Patient).count() and not force:

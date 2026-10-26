@@ -12,7 +12,7 @@ from app.routers import (
     branches_router, inventory_router, lab_router, hr_router, waitlist_router,
     crm_router, communication_router, settings_router, voice_router,
     treatment_plans_router, documents_router, reminders_router, admin_router,
-    clinic_router, reports_router, ai_router,
+    clinic_router, reports_router, ai_router, platform_router,
 )
 
 # Schema creation is a one-time operation, not something that should run on
@@ -22,7 +22,9 @@ from app.routers import (
 # (port 5432, not 6543) to create tables + the first admin user once, then
 # set AUTO_CREATE_SCHEMA=false (or just leave it unset) in Vercel's env vars.
 if os.getenv("AUTO_CREATE_SCHEMA", "true").lower() == "true":
-    Base.metadata.create_all(bind=engine)
+    from app import tenancy
+    Base.metadata.create_all(bind=engine, tables=tenancy.tenant_tables())
+    tenancy.ensure_control()
 
 init_sentry()
 
@@ -90,6 +92,7 @@ app.include_router(admin_router.router)
 app.include_router(clinic_router.router)
 app.include_router(reports_router.router)
 app.include_router(ai_router.router)
+app.include_router(platform_router.router)
 
 
 @app.get("/api/health")

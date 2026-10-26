@@ -30,7 +30,7 @@ class Script:
         else:
             calls = [{"name": n, "args": a, "id": None} for n, a in turn]
             parts = [{"functionCall": {"name": n, "args": a}} for n, a in turn]
-        ai_client._record(kw.get("user_id"), kw.get("feature"), ai_client.Route("vertex", "gemini-3.5-flash", "asia-south1", "", {}),
+        ai_client._record(db, kw.get("user_id"), kw.get("feature"), ai_client.Route("vertex", "gemini-3.5-flash", "asia-south1", "", {}),
                        {"promptTokenCount": 1000, "candidatesTokenCount": 100})
         return ai_client.Result({"role": "model", "parts": parts}, turn if isinstance(turn, str) else "", calls,
                              "gemini-3.5-flash", "vertex", 1000, 100, 0.0024, "asia-south1")

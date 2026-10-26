@@ -2,7 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { LogoMark } from "@/components/Logo";
-import { API_BASE } from "@/lib/api";
+import { API_BASE, rememberedClinic } from "@/lib/api";
 
 type Letterhead = { clinic_name?: string; tagline?: string | null; lead_doctor?: string | null; address?: string | null };
 
@@ -23,7 +23,12 @@ export default function AuthLayout({
   const [clinic, setClinic] = useState<Letterhead | null>(null);
 
   useEffect(() => {
-    fetch(`${API_BASE}/clinic/public`).then((r) => (r.ok ? r.json() : null)).then(setClinic).catch(() => {});
+    // Only the clinic this device signed in to before (or one named in the link):
+    // the shared sign-in page never shows one clinic's details to another.
+    const slug = new URLSearchParams(window.location.search).get("clinic") || rememberedClinic()?.slug;
+    if (!slug) return;
+    fetch(`${API_BASE}/clinic/public?clinic=${encodeURIComponent(slug)}`)
+      .then((r) => (r.ok ? r.json() : null)).then(setClinic).catch(() => {});
   }, []);
 
   const name = clinic?.clinic_name && clinic.clinic_name !== "Your clinic" ? clinic.clinic_name : "Dental OS";
