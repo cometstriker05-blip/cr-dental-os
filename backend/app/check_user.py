@@ -20,7 +20,7 @@ from app.config import settings
 from app.database import SessionLocal
 from app import models
 
-EMAIL = os.getenv("NEW_USER_EMAIL", "crdental007@gmail.com")
+EMAIL = os.getenv("NEW_USER_EMAIL", "admin@example.com")
 
 
 def run() -> None:

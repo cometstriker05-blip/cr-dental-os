@@ -30,8 +30,8 @@ export const viewport: Viewport = {
 };
 
 export const metadata: Metadata = {
-  title: "CR Dental Care",
-  description: "Practice software for CR Dental Care, Chennai",
+  title: "Dental OS",
+  description: "Practice software for dental clinics",
   robots: { index: false, follow: false },
 };
 

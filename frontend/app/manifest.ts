@@ -5,9 +5,9 @@ import type { MetadataRoute } from "next";
 export default function manifest(): MetadataRoute.Manifest {
   return {
     id: "/",
-    name: "CR Dental Care",
-    short_name: "CR Dental",
-    description: "Practice software for CR Dental Care, Chennai",
+    name: "Dental OS",
+    short_name: "Dental OS",
+    description: "Practice software for dental clinics",
     start_url: "/",
     scope: "/",
     display: "standalone",

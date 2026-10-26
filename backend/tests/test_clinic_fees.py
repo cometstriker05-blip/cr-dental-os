@@ -35,3 +35,12 @@ def test_invoice_takes_patient_branch_and_links_to_visit(client, db, admin_heade
 
     linked = client.get(f"/api/appointments/{appt['id']}", headers=admin_headers).json()
     assert (linked["invoice_id"], linked["invoice_status"]) == (inv["id"], "paid")
+
+
+def test_sign_in_page_gets_only_public_letterhead(client, admin_headers):
+    r = client.get("/api/clinic/public")
+    assert r.status_code == 200 and r.json()["clinic_name"] == "Your clinic"  # nothing clinic-specific built in
+    client.put("/api/clinic", headers=admin_headers, json={"clinic_name": "Smile Studio", "gstin": "33ABCDE1234F1Z5", "phone": "9000000000"})
+    body = client.get("/api/clinic/public").json()
+    assert body["clinic_name"] == "Smile Studio"
+    assert set(body) == {"clinic_name", "tagline", "lead_doctor", "address"}  # no GSTIN, phone or fees

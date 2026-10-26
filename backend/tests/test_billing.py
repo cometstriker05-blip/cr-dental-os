@@ -61,7 +61,7 @@ def test_invoice_numbers_are_sequential_per_financial_year(client, admin_headers
     a = _invoice(client, admin_headers, patient, [{"description": "A", "unit_price": 100}])
     b = _invoice(client, admin_headers, patient, [{"description": "B", "unit_price": 100}])
     prefix, seq_a = a["invoice_number"].rsplit("/", 1)
-    assert prefix.startswith("CRDC/")
+    assert prefix.startswith("INV/")  # INVOICE_PREFIX unset in tests
     assert b["invoice_number"] == f"{prefix}/{int(seq_a) + 1:04d}"
 
 

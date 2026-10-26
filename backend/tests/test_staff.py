@@ -44,7 +44,7 @@ def test_unknown_staff_404(client, admin_headers):
 def test_clinic_profile_defaults_and_update(client, admin_headers, db):
     from tests.conftest import make_user, login
     profile = client.get("/api/clinic", headers=admin_headers).json()
-    assert profile["clinic_name"] == "CR Dental Care"
+    assert profile["clinic_name"] == "Your clinic"  # no clinic is built in
     res = client.put("/api/clinic", headers=admin_headers, json={**profile, "gstin": "33ABCDE1234F1Z5", "phone": "+91 90000 00000"})
     assert res.status_code == 200
     assert res.json()["gstin"] == "33ABCDE1234F1Z5"

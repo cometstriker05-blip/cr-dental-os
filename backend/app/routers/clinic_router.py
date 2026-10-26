@@ -7,15 +7,9 @@ from app.auth import get_current_user, require_roles
 
 router = APIRouter(prefix="/api/clinic", tags=["clinic"])
 
-# What a fresh install shows until an admin fills in Settings -> Clinic profile.
-DEFAULTS = dict(
-    clinic_name="CR Dental Care",
-    tagline="Oral & Maxillofacial Prosthodontics & Implantology",
-    address="Alapakkam · Nolambur, Chennai",
-    phone="+91 98416 30787",
-    website="www.crdentalcare.in",
-    lead_doctor="Dr. C. Vijai Krishnan, MDS",
-)
+# What a fresh install shows until an admin fills in Settings -> Letterhead.
+# Dental OS is one product for many clinics: nothing clinic-specific here.
+DEFAULTS = dict(clinic_name="Your clinic")
 
 
 def get_profile(db: Session) -> models.ClinicProfile:
@@ -25,6 +19,13 @@ def get_profile(db: Session) -> models.ClinicProfile:
         db.add(profile)
         db.commit()
     return profile
+
+
+@router.get("/public")
+def public_profile(db: Session = Depends(get_db)):
+    """The few letterhead details the sign-in page shows, before anyone signs in."""
+    p = get_profile(db)
+    return {"clinic_name": p.clinic_name, "tagline": p.tagline, "lead_doctor": p.lead_doctor, "address": p.address}
 
 
 @router.get("", response_model=schemas.ClinicProfileOut)

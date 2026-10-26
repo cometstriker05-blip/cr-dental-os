@@ -17,7 +17,7 @@ from app.clock import clinic_today, clinic_day_bounds_utc
 router = APIRouter(prefix="/api/billing", tags=["billing"])
 
 BILLING_ROLES = (models.UserRole.ADMIN, models.UserRole.RECEPTIONIST)
-INVOICE_PREFIX = os.getenv("INVOICE_PREFIX", "CRDC")
+INVOICE_PREFIX = os.getenv("INVOICE_PREFIX", "INV")
 
 
 def _financial_year(d: date) -> str:
@@ -28,7 +28,7 @@ def _financial_year(d: date) -> str:
 
 def _generate_invoice_number(db: Session) -> str:
     """
-    Sequential per financial year: CRDC/26-27/0001, CRDC/26-27/0002, ...
+    Sequential per financial year: INV/26-27/0001, INV/26-27/0002, ... (prefix from INVOICE_PREFIX)
     Sequential, gap-free numbering is what accountants and GST records expect;
     older random INV-YYYYMMDD-#### numbers keep working alongside.
     """

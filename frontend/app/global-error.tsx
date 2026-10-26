@@ -6,7 +6,7 @@ export default function GlobalError({ reset }: { error: Error; reset: () => void
     <html lang="en">
       <body style={{ fontFamily: "system-ui, sans-serif", background: "#0b0d12", color: "#f2f2f2", margin: 0 }}>
         <div style={{ minHeight: "100vh", display: "flex", flexDirection: "column", alignItems: "center", justifyContent: "center", textAlign: "center", padding: 24 }}>
-          <h1 style={{ fontSize: 24, marginBottom: 8 }}>CR Dental Care</h1>
+          <h1 style={{ fontSize: 24, marginBottom: 8 }}>Dental OS</h1>
           <p style={{ opacity: 0.7, marginBottom: 24 }}>The app couldn't load. Your data is safe.</p>
           <button
             onClick={reset}

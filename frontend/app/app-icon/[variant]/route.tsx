@@ -25,7 +25,7 @@ export async function GET(_req: Request, { params }: { params: Promise<{ variant
   if (!v) return new Response("Not found", { status: 404 });
   return new ImageResponse(
     (
-      <div style={{ width: "100%", height: "100%", background: "#C62E27", borderRadius: v.radius, display: "flex", alignItems: "center", justifyContent: "center" }}>
+      <div style={{ width: "100%", height: "100%", background: "#134E4A", borderRadius: v.radius, display: "flex", alignItems: "center", justifyContent: "center" }}>
         {MARK(v.mark)}
       </div>
     ),

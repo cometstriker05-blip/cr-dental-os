@@ -6,7 +6,8 @@ screenshots. Never run this against a live clinic's database.
     python -m app.demo_seed --force    # adds demo data anyway (dev only)
     python -m app.demo_seed --today    # before a demo: make today look like a live clinic day
 
-Demo staff sign in with password Demo-2026 (e.g. anitha@demo.crdental.in).
+Demo staff sign in with password Demo-2026 (e.g. anitha@demo.dentalos.in).
+The clinic is a made-up practice, "Demo Dental Care", for showing Dental OS to prospects.
 Deterministic (seeded RNG) so every demo looks the same.
 """
 import random
@@ -23,9 +24,9 @@ DEMO_PASSWORD = "Demo-2026"
 rng = random.Random(2026)
 
 DOCTORS = [
-    ("Dr. Anitha Rao", "anitha@demo.crdental.in", "Endodontics", "BDS, MDS (Endodontics)", "TN-18342"),
-    ("Dr. Karthik Subramanian", "karthik@demo.crdental.in", "Implantology", "BDS, MDS (Prosthodontics)", "TN-20917"),
-    ("Dr. Meera Iyer", "meera@demo.crdental.in", "Orthodontics", "BDS, MDS (Orthodontics)", "TN-22451"),
+    ("Dr. Anitha Rao", "anitha@demo.dentalos.in", "Endodontics", "BDS, MDS (Endodontics)", "TN-18342"),
+    ("Dr. Karthik Subramanian", "karthik@demo.dentalos.in", "Implantology", "BDS, MDS (Prosthodontics)", "TN-20917"),
+    ("Dr. Meera Iyer", "meera@demo.dentalos.in", "Orthodontics", "BDS, MDS (Orthodontics)", "TN-22451"),
 ]
 FIRST = ["Priya", "Lakshmi", "Arun", "Karthik", "Divya", "Suresh", "Meena", "Vignesh", "Anjali", "Ramesh", "Kavya",
          "Senthil", "Deepa", "Ganesh", "Revathi", "Harish", "Nandhini", "Prakash", "Swathi", "Balaji", "Janani",
@@ -59,6 +60,23 @@ STOCK = [  # name, category, unit, qty, reorder, cost
 ]
 
 
+DEMO_CLINIC = dict(
+    clinic_name="Demo Dental Care",
+    tagline="Family, cosmetic & implant dentistry",
+    address="Porur · Anna Nagar, Chennai",
+    phone="+91 90000 00000",
+    lead_doctor="Dr. Anitha Rao, MDS",
+    working_hours="Mon–Sat 10:00 am – 8:30 pm",
+)
+
+
+def _demo_letterhead(db) -> None:
+    from app.routers.clinic_router import get_profile
+    profile = get_profile(db)
+    for key, value in DEMO_CLINIC.items():
+        setattr(profile, key, value)
+
+
 def run(force: bool = False):
     Base.metadata.create_all(bind=engine)
     db = SessionLocal()
@@ -66,6 +84,7 @@ def run(force: bool = False):
         if db.query(models.Patient).count() and not force:
             raise SystemExit("This database already has patients. Demo data is only for empty databases (use --force in dev).")
 
+        _demo_letterhead(db)
         now = clinic_now()
         today = now.date()
 
@@ -78,8 +97,8 @@ def run(force: bool = False):
                                 phone=f"98{rng.randint(10000000, 99999999)}")
                 db.add(u)
             doctors.append(u)
-        if not db.query(models.User).filter(models.User.email == "desk@demo.crdental.in").first():
-            db.add(models.User(name="Revathi (Front desk)", email="desk@demo.crdental.in", role=models.UserRole.RECEPTIONIST,
+        if not db.query(models.User).filter(models.User.email == "desk@demo.dentalos.in").first():
+            db.add(models.User(name="Revathi (Front desk)", email="desk@demo.dentalos.in", role=models.UserRole.RECEPTIONIST,
                                hashed_password=hash_password(DEMO_PASSWORD)))
         db.commit()
 
@@ -232,7 +251,7 @@ def top_up():
     """Adds vendors and a few long-unseen patients to an already-seeded demo database."""
     db = SessionLocal()
     try:
-        doctors = db.query(models.User).filter(models.User.email.like("%@demo.crdental.in"), models.User.role == models.UserRole.DOCTOR).all()
+        doctors = db.query(models.User).filter(models.User.email.like("%@demo.dentalos.in"), models.User.role == models.UserRole.DOCTOR).all()
         add_vendors_and_stock(db)
         dormant = []
         for i in range(12):
@@ -276,7 +295,7 @@ def refresh_today():
     try:
         now = clinic_now()
         today = now.date()
-        doctors = db.query(models.User).filter(models.User.email.like("%@demo.crdental.in"),
+        doctors = db.query(models.User).filter(models.User.email.like("%@demo.dentalos.in"),
                                                models.User.role == models.UserRole.DOCTOR).order_by(models.User.name).all()
         if not doctors:
             raise SystemExit("No demo doctors found. Run python -m app.demo_seed first.")
@@ -289,15 +308,15 @@ def refresh_today():
 
         # The clinic's two locations, with patients assigned by where they live.
         branches = {b.name: b for b in db.query(models.Branch).all()}
-        for name, addr, hq in [("Alapakkam", "Alapakkam Main Road, Chennai 600116", True), ("Nolambur", "Nolambur, Chennai 600095", False)]:
+        for name, addr, hq in [("Porur", "Porur Main Road, Chennai 600116", True), ("Anna Nagar", "2nd Avenue, Anna Nagar, Chennai 600040", False)]:
             if name not in branches:
-                b = models.Branch(name=name, address=addr, phone="+91 98416 30787", is_headquarters=hq, is_active=True)
+                b = models.Branch(name=name, address=addr, phone="+91 90000 00000", is_headquarters=hq, is_active=True)
                 db.add(b)
                 branches[name] = b
         db.flush()
         for p in db.query(models.Patient).filter(models.Patient.branch_id.is_(None)).all():
             area = (p.address or "").split(",")[0].strip()
-            p.branch_id = branches["Alapakkam" if area in NEAR_ALAPAKKAM else "Nolambur"].id
+            p.branch_id = branches["Porur" if area in NEAR_ALAPAKKAM else "Anna Nagar"].id
         db.flush()
         # Earlier invoices take their patient's branch, so branch collections add up.
         for inv in db.query(models.Invoice).filter(models.Invoice.branch_id.is_(None)).all():

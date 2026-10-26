@@ -814,7 +814,7 @@ class ClinicProfile(Base):
     __tablename__ = "clinic_profile"
 
     id = Column(String, primary_key=True, default=gen_uuid)
-    clinic_name = Column(String, nullable=False, default="CR Dental Care")
+    clinic_name = Column(String, nullable=False, default="Your clinic")
     tagline = Column(String, nullable=True)
     address = Column(Text, nullable=True)
     phone = Column(String, nullable=True)

@@ -181,7 +181,7 @@ export default function BranchesPage() {
         <div className="border border-line rounded-xl bg-surface">
           <EmptyState icon={Building2} title={search ? "No branches match your search" : "No branches yet"}
             action={!search && <Button size="sm" onClick={openCreate}><Plus size={15} /> Add a branch</Button>}>
-            Add each clinic location, such as Alapakkam and Nolambur, to see its chairs, patients and collections separately.
+            Add each clinic location, such as Anna Nagar and Velachery, to see its chairs, patients and collections separately.
           </EmptyState>
         </div>
       ) : (
@@ -224,7 +224,7 @@ export default function BranchesPage() {
           <div>
             <Label htmlFor="bf-name">Branch name</Label>
             <input id="bf-name" required autoFocus value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })}
-              placeholder="e.g. Nolambur"
+              placeholder="e.g. Velachery"
               className="w-full border rounded-md px-3 h-9 text-sm bg-surface text-ink" />
           </div>
           <div>

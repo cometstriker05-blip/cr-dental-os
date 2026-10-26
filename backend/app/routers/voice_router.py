@@ -122,29 +122,34 @@ _DEMO_OUTCOME = {
 }
 
 
-def _demo_transcript(name: str, purpose: "models.VoiceCallPurpose") -> str:
+def _clinic_name(db: Session) -> str:
+    from app.routers.clinic_router import get_profile
+    return get_profile(db).clinic_name
+
+
+def _demo_transcript(name: str, purpose: "models.VoiceCallPurpose", clinic: str = "the clinic") -> str:
     first = (name or "there").split(" ")[0]
     lines = {
         models.VoiceCallPurpose.REMINDER_24H: [
-            f"AI: Hello, am I speaking with {first}? This is Riya, the AI assistant calling on behalf of CR Dental Care.",
+            f"AI: Hello, am I speaking with {first}? This is Riya, the AI assistant calling on behalf of {clinic}.",
             f"{first}: Yes, speaking.",
-            "AI: You have an appointment with Dr. Vijai Krishnan tomorrow. Shall I confirm it for you?",
+            "AI: You have an appointment with the doctor tomorrow. Shall I confirm it for you?",
             f"{first}: Yes, please confirm.",
             "AI: Wonderful, you're confirmed. See you then. Have a great day!",
         ],
         models.VoiceCallPurpose.PAYMENT_REMINDER: [
-            f"AI: Hi {first}, this is CR Dental Care's assistant regarding a pending balance on your treatment.",
+            f"AI: Hi {first}, this is {clinic}'s assistant regarding a pending balance on your treatment.",
             f"{first}: Oh yes, I'll pay this week.",
             "AI: Thank you! I'll note that. You can also pay online anytime. Have a good day.",
         ],
         models.VoiceCallPurpose.FEEDBACK_REVIEW_REQUEST: [
-            f"AI: Hello {first}, hope your recent visit to CR Dental Care went well. How was your experience?",
+            f"AI: Hello {first}, hope your recent visit to {clinic} went well. How was your experience?",
             f"{first}: It was excellent, doctor was very thorough.",
             "AI: So glad to hear that! I'll send you a link to share a quick review. Thank you!",
         ],
     }
     default = [
-        f"AI: Hello {first}, this is the CR Dental Care AI assistant calling about your {purpose.value.replace('_', ' ')}.",
+        f"AI: Hello {first}, this is the {clinic} AI assistant calling about your {purpose.value.replace('_', ' ')}.",
         f"{first}: Okay, thank you.",
         "AI: Is there anything I can help you with? Our team is happy to assist. Have a great day!",
     ]
@@ -183,7 +188,7 @@ def place_ad_hoc_call(
         call_log.started_at = datetime.utcnow() - timedelta(seconds=72)
         call_log.ended_at = datetime.utcnow()
         call_log.duration_seconds = 72
-        call_log.transcript = _demo_transcript(patient.full_name, payload.purpose)
+        call_log.transcript = _demo_transcript(patient.full_name, payload.purpose, _clinic_name(db))
         call_log.outcome = _DEMO_OUTCOME.get(payload.purpose, models.VoiceCallOutcome.CONFIRMED)
         db.commit()
         return call_log
@@ -199,7 +204,7 @@ def place_ad_hoc_call(
         "appointmentTime": appointment.start_time.isoformat() if appointment else "",
         "purpose": payload.purpose.value,
         "language": patient.language_preference or "en",
-        "clinicName": "CR Dental Care",
+        "clinicName": _clinic_name(db),
     }
     try:
         result = voice_ai.place_call(

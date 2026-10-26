@@ -101,7 +101,7 @@ class FeeItem(BaseModel):
 
 
 class ClinicProfileBase(BaseModel):
-    clinic_name: str = "CR Dental Care"
+    clinic_name: str = "Your clinic"
     tagline: Optional[str] = None
     address: Optional[str] = None
     phone: Optional[str] = None

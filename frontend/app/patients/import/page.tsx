@@ -12,7 +12,7 @@ import { Button } from "@/components/ui/button";
 
 const CSV_TEMPLATE =
   "full_name,phone,date_of_birth,gender,email,address,medical_history,dental_history,allergies,current_medications,insurance_provider,insurance_policy_number\n" +
-  "Lakshmi Narayanan,9840012345,1978-04-12,Female,,\"12, 2nd Street, Alapakkam\",Diabetic,RCT 36 in 2021,Penicillin,Metformin,,\n";
+  "Lakshmi Narayanan,9840012345,1978-04-12,Female,,\"12, 2nd Street, Anna Nagar\",Diabetic,RCT 36 in 2021,Penicillin,Metformin,,\n";
 
 function downloadTemplate() {
   const url = URL.createObjectURL(new Blob([CSV_TEMPLATE], { type: "text/csv" }));

@@ -18,13 +18,9 @@ export type ClinicProfile = {
   fee_schedule?: { name: string; price: number }[] | null;
 };
 
+// Shown only until the clinic's own profile loads; Dental OS serves many clinics.
 export const DEFAULT_CLINIC: ClinicProfile = {
-  clinic_name: "CR Dental Care",
-  tagline: "Oral & Maxillofacial Prosthodontics & Implantology",
-  address: "Alapakkam · Nolambur, Chennai",
-  phone: "+91 98416 30787",
-  website: "www.crdentalcare.in",
-  lead_doctor: "Dr. C. Vijai Krishnan, MDS",
+  clinic_name: "Dental OS",
 };
 
 let current: ClinicProfile = DEFAULT_CLINIC;

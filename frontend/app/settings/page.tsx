@@ -20,7 +20,7 @@ const PROFILE_GROUPS: { title: string; blurb: string; fields: ProfileField[] }[]
     blurb: "Printed at the top of invoices, receipts, prescriptions and day sheets.",
     fields: [
       { key: "clinic_name", label: "Clinic name" },
-      { key: "lead_doctor", label: "Lead doctor", placeholder: "Dr. C. Vijai Krishnan, MDS" },
+      { key: "lead_doctor", label: "Lead doctor", placeholder: "Dr. A. Kumar, MDS" },
       { key: "tagline", label: "Speciality line", wide: true },
     ],
   },

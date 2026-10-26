@@ -1,11 +1,10 @@
-// CR Dental Care brand mark — a tooth inside a broken ring, echoing the
-// clinic's printed logo. Colors come from theme tokens so it works on light,
-// dark, and the near-black sidebar.
+// Dental OS mark: a tooth inside a broken ring, in the product's deep teal.
+// It's the software's mark, not a clinic's; each clinic's own name sits next to it.
 
 export function LogoMark({ size = 32, className = "" }: { size?: number; className?: string }) {
   return (
     <span
-      className={`inline-flex items-center justify-center rounded-[28%] bg-brand shrink-0 ${className}`}
+      className={`inline-flex items-center justify-center rounded-[28%] bg-[#134E4A] shrink-0 ${className}`}
       style={{ width: size, height: size }}
       aria-hidden="true"
     >
@@ -32,7 +31,9 @@ export function Logo({
   className = "",
   textClassName = "text-white",
   subtitle,
+  name = "Dental OS",
 }: {
+  name?: string;
   size?: number;
   className?: string;
   textClassName?: string;
@@ -43,7 +44,7 @@ export function Logo({
       <LogoMark size={size} />
       <div className="leading-tight">
         <p className={`font-semibold tracking-[-0.015em] ${textClassName}`} style={{ fontSize: size * 0.56 }}>
-          CR Dental Care
+          {name}
         </p>
         {subtitle && <p className="text-xs opacity-60">{subtitle}</p>}
       </div>

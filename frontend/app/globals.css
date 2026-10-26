@@ -22,7 +22,7 @@
   --color-primary: 28 28 26;      /* primary actions are ink */
   --color-primaryDark: 58 58 54;
   --color-onPrimary: 255 255 255;
-  --color-brand: 198 46 39;       /* #C62E27 CR Dental red — logo only */
+  --color-brand: 198 46 39;       /* #C62E27 red: the calendar's "now" line */
   --color-clinical: 13 110 102;   /* #0D6E66 teal — selection, links, focus */
   --color-accent: 166 104 40;
   --color-success: 21 120 57;
