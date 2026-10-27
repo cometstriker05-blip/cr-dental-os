@@ -191,7 +191,7 @@ export const api = {
   reportSummary: (params: Record<string, string>) =>
     request<any>(`/reports/summary?${new URLSearchParams(params).toString()}`),
   login: (email: string, password: string) =>
-    request<{ access_token: string; user: any }>("/auth/login", {
+    request<{ access_token: string; user: any; clinic?: { slug: string; name: string } | null }>("/auth/login", {
       method: "POST",
       body: JSON.stringify({ email, password }),
     }),
@@ -199,7 +199,7 @@ export const api = {
   updateMe: (data: Record<string, string | undefined>) =>
     request<any>("/auth/me", { method: "PATCH", body: JSON.stringify(data) }).then((u) => { meCache = null; return u; }),
   changePassword: (current_password: string, new_password: string) =>
-    request<{ access_token: string; user: any }>("/auth/change-password", {
+    request<{ access_token: string; user: any; clinic?: { slug: string; name: string } | null }>("/auth/change-password", {
       method: "POST",
       body: JSON.stringify({ current_password, new_password }),
     }),
@@ -209,7 +209,7 @@ export const api = {
       body: JSON.stringify({ email }),
     }),
   resetPassword: (token: string, new_password: string) =>
-    request<{ access_token: string; user: any }>("/auth/reset-password", {
+    request<{ access_token: string; user: any; clinic?: { slug: string; name: string } | null }>("/auth/reset-password", {
       method: "POST",
       body: JSON.stringify({ token, new_password }),
     }),
