@@ -29,12 +29,12 @@ const input = "w-full border border-line rounded-md px-3 h-9 text-[14px] bg-surf
 const label = "block text-[13px] text-muted mb-1";
 
 function SignIn({ onToken }: { onToken: (t: string) => void }) {
-  const [setupOpen, setSetupOpen] = useState(false);
+  const [setupOpen, setSetupOpen] = useState<boolean | null>(null);
   const [form, setForm] = useState({ name: "", email: "", password: "", code: "" });
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
 
-  useEffect(() => { call<{ open: boolean }>("/setup").then((r) => setSetupOpen(r.open)).catch(() => {}); }, []);
+  useEffect(() => { call<{ open: boolean }>("/setup").then((r) => setSetupOpen(r.open)).catch(() => setSetupOpen(false)); }, []);
 
   async function submit(e: React.FormEvent) {
     e.preventDefault();
@@ -52,6 +52,8 @@ function SignIn({ onToken }: { onToken: (t: string) => void }) {
       setBusy(false);
     }
   }
+
+  if (setupOpen === null) return <div className="min-h-screen bg-paper" />;  // don't flash the wrong form
 
   return (
     <div className="min-h-screen bg-paper flex items-center justify-center px-4">
