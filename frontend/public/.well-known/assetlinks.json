@@ -1,0 +1,8 @@
+[{
+      "relation": ["delegate_permission/common.handle_all_urls"],
+      "target": {
+        "namespace": "android_app",
+        "package_name": "app.vercel.dental_os_clinic.twa",
+        "sha256_cert_fingerprints": ["29:8C:F9:1C:57:0B:E5:F6:52:97:EE:DB:7C:57:C9:00:1E:49:34:56:0F:93:5A:3B:98:F9:99:B8:B3:8B:D6:E2"]
+      }
+    }]
