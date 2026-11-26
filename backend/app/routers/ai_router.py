@@ -37,6 +37,7 @@ class ChatRequest(BaseModel):
 
 class AiSettingsIn(BaseModel):
     assistant_enabled: Optional[bool] = None
+    assistant_name: Optional[str] = Field(default=None, min_length=2, max_length=20, pattern=r"^[A-Za-z][A-Za-z ]*$")
     monthly_budget_usd: Optional[float] = Field(default=None, ge=0, le=5000)
     autopilot: Optional[dict] = None
     brief_recipients: Optional[str] = Field(default=None, max_length=500)
@@ -52,6 +53,7 @@ def ai_status(db: Session = Depends(get_db), current_user: models.User = Depends
     s = client.status(db)
     settings = client.get_settings(db)
     return {"available": bool(client.private_ready(db) and settings.assistant_enabled), "configured": s["configured"],
+            "name": (settings.assistant_name or "Nova").strip(),
             "assistant_enabled": settings.assistant_enabled, "provider": s["provider"], "private": s["private"]}
 
 
@@ -83,6 +85,45 @@ async def ai_chat(payload: ChatRequest, request: Request, db: Session = Depends(
         raise HTTPException(status_code=503, detail=str(e))
 
 
+@router.post("/chat/stream")
+async def ai_chat_stream(payload: ChatRequest, request: Request, db: Session = Depends(get_db),
+                         current_user: models.User = Depends(require_roles(*STAFF))):
+    """The assistant's turn as newline-delimited JSON events, so the screen can show
+    and follow each step live (the assistant home page). Same checks as /chat."""
+    import json as _json
+    from fastapi.responses import StreamingResponse
+    if not payload.text.strip() and not payload.audio:
+        raise HTTPException(status_code=400, detail="Type or say something first.")
+    if payload.audio and len(payload.audio) > MAX_AUDIO_B64:
+        raise HTTPException(status_code=400, detail="That recording is too long. Keep voice requests under a minute.")
+    settings = client.get_settings(db)
+    if not settings.assistant_enabled:
+        raise HTTPException(status_code=403, detail="The assistant is switched off in Settings.")
+    if not client.private_ready(db):
+        raise HTTPException(status_code=503, detail="The assistant needs the private Google Cloud connection (Vertex AI), "
+                                                    "which isn't set up yet.")
+    recent = db.query(func.count(models.AiUsage.id)).filter(
+        models.AiUsage.user_id == current_user.id, models.AiUsage.feature == "assistant",
+        models.AiUsage.created_at >= datetime.utcnow() - timedelta(minutes=10)).scalar()
+    if recent >= CALLS_PER_10_MIN:
+        raise HTTPException(status_code=429, detail="That's a lot of requests in a short time. Try again in a few minutes.")
+
+    async def lines():
+        try:
+            async for event in agent.chat_events(request.app, _authorization(request), db, current_user,
+                                                 [m.model_dump() for m in payload.messages], payload.text,
+                                                 payload.audio, payload.audio_mime, payload.page,
+                                                 payload.conversation_id, payload.events):
+                yield _json.dumps(event, default=str) + "\n"
+        except client.AIError as e:
+            yield _json.dumps({"type": "error", "message": str(e)}) + "\n"
+        except Exception:
+            yield _json.dumps({"type": "error", "message": "Something went wrong. Please try again."}) + "\n"
+
+    return StreamingResponse(lines(), media_type="application/x-ndjson",
+                             headers={"Cache-Control": "no-store", "X-Accel-Buffering": "no"})
+
+
 @router.post("/actions/{action_id}/confirm")
 async def confirm(action_id: str, request: Request, db: Session = Depends(get_db),
                   current_user: models.User = Depends(require_roles(*STAFF))):
@@ -103,6 +144,7 @@ def _settings_out(db: Session) -> dict:
             .filter(models.AiUsage.created_at >= month_start).group_by(models.AiUsage.feature).all())
     return {
         "assistant_enabled": s.assistant_enabled,
+        "assistant_name": (s.assistant_name or "Nova").strip(),
         "monthly_budget_usd": s.monthly_budget_usd,
         "autopilot": s.autopilot or {},
         "brief_recipients": s.brief_recipients,

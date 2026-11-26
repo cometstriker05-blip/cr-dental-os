@@ -292,3 +292,31 @@ def test_long_jobs_pause_and_continue(monkeypatch, client, admin_headers, patien
     roles = [c["role"] for c in script.requests[-1]["contents"]]
     # The paused turn was closed by the model before "continue", so roles still alternate.
     assert roles[-2:] == ["model", "user"]
+
+
+def test_stream_sends_each_step_with_the_screen_to_show(monkeypatch, client, admin_headers, patient, doctor):
+    import json as _json
+    day = at(10)[:10]
+    Script(monkeypatch, [
+        [("day_schedule", {"date": day})],
+        [("book_appointment", {"patient_id": patient.id, "doctor_id": doctor.id, "date": day, "start_time": "17:00"})],
+        "Prepared.",
+    ])
+    r = client.post("/api/ai/chat/stream", headers=admin_headers, json={"text": "book at 5"})
+    assert r.status_code == 200
+    events = [_json.loads(line) for line in r.text.splitlines() if line.strip()]
+    kinds = [e["type"] for e in events]
+    assert kinds[0] == "start" and kinds[-2:] == ["reply", "done"]
+    step = next(e for e in events if e["type"] == "step")
+    assert step["view"] == f"/appointments?date={day}"
+    card = next(e for e in events if e["type"] == "card")
+    assert card["card"]["title"] == "Book appointment"
+
+
+def test_assistant_name_is_a_setting(monkeypatch, client, admin_headers):
+    monkeypatch.setattr(ai_client, "status", lambda db: {"configured": True, "provider": "vertex", "region": "asia-south1",
+                                                         "models": [], "private": True, "india_only": True})
+    assert client.get("/api/ai/status", headers=admin_headers).json()["name"] == "Nova"
+    assert client.put("/api/ai/settings", headers=admin_headers, json={"assistant_name": "Friday"}).status_code == 200
+    assert client.get("/api/ai/status", headers=admin_headers).json()["name"] == "Friday"
+    assert client.put("/api/ai/settings", headers=admin_headers, json={"assistant_name": "x;drop"}).status_code == 422

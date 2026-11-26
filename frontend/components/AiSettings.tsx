@@ -29,6 +29,7 @@ export default function AiSettings({ Section }: { Section: Section }) {
   const [data, setData] = useState<any>(null);
   const [auto, setAuto] = useState<any>(null);
   const [limit, setLimit] = useState("");
+  const [assistantName, setAssistantName] = useState("");
   const [recipients, setRecipients] = useState("");
   const [test, setTest] = useState<{ success: boolean; message: string } | null>(null);
   const [testing, setTesting] = useState(false);
@@ -41,6 +42,7 @@ export default function AiSettings({ Section }: { Section: Section }) {
       setAuto(a);
       setLimit(String(s.monthly_budget_usd ?? ""));
       setRecipients(s.brief_recipients || "");
+      setAssistantName(s.assistant_name || "Nova");
     } catch (e: any) {
       toast(e.message, "error");
     }
@@ -147,6 +149,17 @@ export default function AiSettings({ Section }: { Section: Section }) {
               <p className="text-[13px] font-medium text-ink">Assistant</p>
               <p className="text-xs text-muted">Staff can ask questions and give instructions in English or Tamil, typed or spoken. It only does what each person's role allows, and every change needs their confirmation.</p>
             </div>
+          </div>
+
+          <div>
+            <label htmlFor="ai-name" className="block text-[13px] text-muted mb-1">Assistant&apos;s name (the wake word)</label>
+            <div className="flex gap-2">
+              <input id="ai-name" value={assistantName} maxLength={20} onChange={(e) => setAssistantName(e.target.value)}
+                className="w-48 border border-line rounded-md px-3 h-8 text-[13px] bg-surface text-ink" />
+              <button onClick={() => save({ assistant_name: assistantName.trim() })}
+                className="text-[13px] font-medium border border-line px-3 h-8 rounded-md hover:bg-paper">Save</button>
+            </div>
+            <p className="text-xs text-muted mt-1">Staff say this name to wake the assistant. Two or three syllables that don&apos;t sound like everyday words work best (Nova, Aria, Zara).</p>
           </div>
         </div>
       </Section>

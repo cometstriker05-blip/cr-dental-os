@@ -209,9 +209,41 @@ def _flatten(turns: list) -> list:
 
 # ---------- the turn ----------
 
-async def chat(app, authorization: str, db: Session, user, messages: list, text: str = "", audio_b64: str = None,
-               audio_mime: str = "audio/wav", page: str = None, conversation_id: str = None,
-               events: list = None) -> dict:
+def view_for(tool: str, args: dict, out) -> str | None:
+    """The screen that shows what a step is working on, so the app can follow along."""
+    out = out if isinstance(out, dict) else {}
+    date = (args.get("date") or "")[:10]
+    if tool == "patient_overview" and out.get("id") and not str(out["id"]).startswith("pending:"):
+        return f"/patients/{out['id']}"
+    if tool == "find_patients":
+        found = out.get("patients") or []
+        return f"/patients/{found[0]['id']}" if len(found) == 1 else "/patients"
+    return {
+        "day_schedule": f"/appointments?date={date}" if date else "/appointments",
+        "find_free_slots": f"/appointments?date={date}" if date else "/appointments",
+        "clinic_today": "/today",
+        "invoices": "/billing",
+        "business_report": "/reports",
+        "lab_cases": "/lab",
+        "inventory": "/stocks",
+        "recall_due": "/recalls",
+        "waitlist": "/waitlist",
+        "book_appointment": f"/appointments?date={date}" if date else "/appointments",
+        "create_invoice": "/billing",
+        "record_payment": "/billing",
+        "create_lab_case": "/lab",
+        "update_lab_case": "/lab",
+        "record_stock": "/stocks",
+        "add_to_waitlist": "/waitlist",
+        "send_recalls": "/recalls",
+    }.get(tool)
+
+
+async def chat_events(app, authorization: str, db: Session, user, messages: list, text: str = "", audio_b64: str = None,
+                      audio_mime: str = "audio/wav", page: str = None, conversation_id: str = None,
+                      events: list = None):
+    """The assistant's turn as a stream of events, so the screen can show each step as it happens:
+    {"type": "start"|"thinking"|"step"|"plan"|"card"|"reply"|"done", ...}."""
     ctx = Ctx(app, authorization, user, clinic_now(), db)
     started = time.monotonic()
     try:
@@ -222,6 +254,7 @@ async def chat(app, authorization: str, db: Session, user, messages: list, text:
 
         conv = _load_conversation(db, user, conversation_id)
         history = _flatten(conv.turns) if conv.turns else _history(messages)
+        yield {"type": "start", "conversation_id": conv.id}
 
         parts = []
         notes = [str(e)[:300] for e in (events or [])][:20]
@@ -230,16 +263,19 @@ async def chat(app, authorization: str, db: Session, user, messages: list, text:
         if audio_b64:
             parts.append({"inlineData": {"mimeType": audio_mime, "data": audio_b64}})
             parts.append({"text": text or "(Voice message from the person. It may be in Tamil, English or a mix. "
-                                          "Work out what they asked and act on it. Reply in English.)"})
+                                          "Work out what they asked and act on it. Reply in English. Start your "
+                                          "final reply with one short line in quotes saying what they asked, e.g. "
+                                          "\"Book Priya tomorrow at 5\" , then a new line.)"})
         else:
             parts.append({"text": text.strip()[:4000]})
         turn = [{"role": "user", "parts": parts}]
 
-        steps, cards, plan, reply, cost = [], [], None, "", 0.0
+        cards, reply, cost = [], "", 0.0
         paused = True
         for _ in range(MAX_ROUNDS):
             if time.monotonic() - started > TURN_SECONDS:
                 break
+            yield {"type": "thinking"}
             res = await client.agenerate(db, history + turn, feature="assistant", user_id=user.id, system=system,
                                          tools=declarations, max_output_tokens=8192)
             cost += res.cost_usd
@@ -250,11 +286,21 @@ async def chat(app, authorization: str, db: Session, user, messages: list, text:
             responses = []
             for call in res.function_calls:
                 if call["name"] == "update_plan":
-                    plan = [{"step": str(s.get("step", ""))[:200], "status": s.get("status", "todo")}
-                            for s in (call.get("args") or {}).get("steps", [])][:15]
+                    plan = [{"step": str(s_.get("step", ""))[:200], "status": s_.get("status", "todo")}
+                            for s_ in (call.get("args") or {}).get("steps", [])][:15]
+                    yield {"type": "plan", "plan": plan}
                     out = {"ok": True}
                 else:
+                    steps, before = [], len(cards)
                     out = await _run_tool(ctx, db, user, allowed, call, steps, cards)
+                    view = view_for(call["name"], call.get("args") or {}, out)
+                    for label in steps:
+                        yield {"type": "step", "label": label, "tool": call["name"], "view": view}
+                    for card in cards[before:]:
+                        yield {"type": "card", "card": card, "view": view}
+                    if isinstance(out, dict) and out.get("error") and not steps:
+                        yield {"type": "step", "label": "Checked: " + str(out["error"])[:120], "tool": call["name"],
+                               "view": None, "problem": True}
                 part = {"functionResponse": {"name": call["name"], "response": _plain(out)}}
                 if call.get("id"):
                     part["functionResponse"]["id"] = call["id"]
@@ -269,10 +315,30 @@ async def chat(app, authorization: str, db: Session, user, messages: list, text:
         conv.turns = _plain(_compact(list(conv.turns or []) + [turn]))
         conv.updated_at = datetime.utcnow()
         db.commit()
-        return {"reply": reply, "steps": steps, "actions": cards, "plan": plan, "conversation_id": conv.id,
-                "cost_usd": round(cost, 5)}
+        yield {"type": "reply", "text": reply}
+        yield {"type": "done", "conversation_id": conv.id, "cost_usd": round(cost, 5)}
     finally:
         await ctx.close()
+
+
+async def chat(app, authorization: str, db: Session, user, messages: list, text: str = "", audio_b64: str = None,
+               audio_mime: str = "audio/wav", page: str = None, conversation_id: str = None,
+               events: list = None) -> dict:
+    """The same turn, collected into one answer (the side panel and older clients)."""
+    out = {"reply": "", "steps": [], "actions": [], "plan": None, "conversation_id": None, "cost_usd": 0.0}
+    async for e in chat_events(app, authorization, db, user, messages, text, audio_b64, audio_mime, page,
+                               conversation_id, events):
+        if e["type"] == "step" and not e.get("problem"):
+            out["steps"].append(e["label"])
+        elif e["type"] == "card":
+            out["actions"].append(e["card"])
+        elif e["type"] == "plan":
+            out["plan"] = e["plan"]
+        elif e["type"] == "reply":
+            out["reply"] = e["text"]
+        elif e["type"] == "done":
+            out["conversation_id"], out["cost_usd"] = e["conversation_id"], e["cost_usd"]
+    return out
 
 
 def _refs(requests) -> list:

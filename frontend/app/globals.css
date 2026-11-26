@@ -241,3 +241,28 @@ html.dark {
   scrollbar-width: thin;
   scrollbar-color: rgb(var(--color-muted) / 0.35) transparent;
 }
+
+/* The assistant's own surface: always dark, whatever the app theme. */
+.jv-surface {
+  background:
+    radial-gradient(60% 45% at 50% 28%, rgb(20 184 166 / 0.16), transparent 70%),
+    radial-gradient(40% 30% at 50% 100%, rgb(14 116 144 / 0.12), transparent 70%),
+    #03080a;
+  color: white;
+  color-scheme: dark;
+}
+.jv-surface::before {
+  content: "";
+  position: fixed;
+  inset: 0;
+  pointer-events: none;
+  background-image: radial-gradient(rgb(255 255 255 / 0.05) 1px, transparent 1px);
+  background-size: 22px 22px;
+  mask-image: radial-gradient(70% 60% at 50% 35%, black, transparent);
+}
+@keyframes jvIn {
+  from { opacity: 0; transform: translateY(6px); filter: blur(2px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.jv-in { animation: jvIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
+@media (prefers-reduced-motion: reduce) { .jv-in { animation: none; } }

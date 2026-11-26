@@ -325,7 +325,7 @@ def refresh_today():
             inv.branch_id = db.query(models.Patient.branch_id).filter(models.Patient.id == inv.patient_id).scalar()
         for i, d in enumerate(doctors):
             if not d.branch_id:
-                d.branch_id = branches["Alapakkam" if i % 2 == 0 else "Nolambur"].id
+                d.branch_id = branches["Porur" if i % 2 == 0 else "Anna Nagar"].id
 
         # Rebuild today's demo schedule around the current time.
         start_of_day = datetime.combine(today, time(0, 0))

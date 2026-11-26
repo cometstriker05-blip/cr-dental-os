@@ -192,6 +192,15 @@ def _ensure_tables(db: Session) -> None:
         Base.metadata.create_all(bind=db.get_bind(), tables=[Base.metadata.tables[t] for t in AI_TABLES], checkfirst=True)
     except Exception:
         pass
+    # Columns added to AI tables after they first shipped.
+    bind = db.get_bind()
+    if bind.dialect.name == "postgresql":
+        from sqlalchemy import text as _text
+        try:
+            with bind.begin() as conn:
+                conn.execute(_text("ALTER TABLE ai_settings ADD COLUMN IF NOT EXISTS assistant_name VARCHAR"))
+        except Exception:
+            pass
 
 
 def get_settings(db: Session) -> models.AiSettings:

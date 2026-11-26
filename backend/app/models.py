@@ -842,6 +842,7 @@ class AiSettings(Base):
 
     id = Column(String, primary_key=True, default=gen_uuid)
     assistant_enabled = Column(Boolean, default=True)
+    assistant_name = Column(String, nullable=True)   # the wake word; "Nova" when unset
     monthly_budget_usd = Column(Float, default=25.0)
     # {"morning_brief": true, "appointment_reminders": false, ...}; see app/ai/autopilot.py
     autopilot = Column(JSON, nullable=True)
