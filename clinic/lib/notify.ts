@@ -85,7 +85,7 @@ export async function sendPrescription(visitId: number) {
     body: `Your prescription from ${d?.name ?? c.name}.${next}`,
     doc: { url: `/d/${v.docToken}/prescription.pdf`, name: `Prescription ${first(p)} ${fmtDate(todayIso(), { day: "numeric", month: "short" })}.pdf` },
     context: { kind: "rx", visitId },
-    template: { name: "prescription_ready", params: [first(p), d?.name ?? c.name] },
+    template: { name: "prescription_ready", params: [first(p), d?.name ?? c.name], urlSuffix: `${v.docToken}/prescription.pdf` },
   });
 }
 
@@ -99,7 +99,7 @@ export async function sendReceipt(paymentId: number, balance: number) {
     body: `Thank you! We received ${inr(pay.amount)} by ${pay.method}.${balance > 0 ? ` Balance for your treatment: ${inr(balance)}.` : ""}`,
     doc: { url: `/d/${pay.docToken}/receipt.pdf`, name: `Receipt ${pay.receiptNo}.pdf` },
     context: { kind: "receipt", paymentId },
-    template: { name: "payment_receipt", params: [inr(pay.amount), pay.method, c.name] },
+    template: { name: "payment_receipt", params: [inr(pay.amount), pay.method, c.name], urlSuffix: `${pay.docToken}/receipt.pdf` },
   });
 }
 

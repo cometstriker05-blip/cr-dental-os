@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { CalendarDays, ClipboardList, FlaskConical, Inbox, LogOut, MessageCircle, Receipt, Settings, Stethoscope, Users } from "lucide-react";
+import { useState } from "react";
+import { CalendarDays, ClipboardList, FlaskConical, Inbox, LogOut, Menu, MessageCircle, Receipt, Settings, Stethoscope, Users } from "lucide-react";
 import { LogoMark } from "./Logo";
 import { cx } from "./ui";
 
@@ -12,6 +13,7 @@ export type NavItem = { key: keyof typeof ICONS; href: string; label: string; co
 
 export function Nav({ items, clinic, user, role }: { items: NavItem[]; clinic: string; user: string; role: string }) {
   const path = usePathname();
+  const [more, setMore] = useState(false);
   const active = (href: string) => path === href || path.startsWith(href + "/");
 
   return (
@@ -62,8 +64,23 @@ export function Nav({ items, clinic, user, role }: { items: NavItem[]; clinic: s
           <button className="h-9 w-9 grid place-items-center rounded-lg text-muted hover:bg-sunken" aria-label="Sign out"><LogOut size={17} /></button>
         </form>
       </header>
+      {more && (
+        <div className="lg:hidden fixed inset-0 z-20 bg-ink/20" onClick={() => setMore(false)}>
+          <div className="pop absolute right-3 bottom-[calc(68px+env(safe-area-inset-bottom))] w-56 bg-surface rounded-2xl shadow-pop p-1.5" onClick={(e) => e.stopPropagation()}>
+            {items.slice(4).map((it) => {
+              const Icon = ICONS[it.key];
+              return (
+                <Link key={it.href} href={it.href} onClick={() => setMore(false)} className={cx("flex items-center gap-3 h-11 px-3 rounded-xl text-[14.5px]", active(it.href) ? "bg-brand-soft text-brand-ink font-medium" : "hover:bg-sunken")}>
+                  <Icon size={18} className="text-muted" />{it.label}
+                  {!!it.count && <span className="ml-auto text-xs font-semibold text-muted tnum">{it.count}</span>}
+                </Link>
+              );
+            })}
+          </div>
+        </div>
+      )}
       <nav aria-label="Main" className="lg:hidden fixed bottom-0 inset-x-0 z-20 bg-surface/95 backdrop-blur border-t border-line flex pb-[env(safe-area-inset-bottom)]">
-        {items.slice(0, 5).map((it) => {
+        {(items.length > 5 ? items.slice(0, 4) : items).map((it) => {
           const Icon = ICONS[it.key];
           const on = active(it.href);
           return (
@@ -75,6 +92,12 @@ export function Nav({ items, clinic, user, role }: { items: NavItem[]; clinic: s
             </Link>
           );
         })}
+        {items.length > 5 && (
+          <button onClick={() => setMore((m) => !m)} aria-expanded={more}
+            className={cx("flex-1 flex flex-col items-center justify-center gap-0.5 h-[60px] text-[11px]", more || items.slice(4).some((it) => active(it.href)) ? "text-brand font-medium" : "text-muted")}>
+            <Menu size={21} strokeWidth={1.8} />More
+          </button>
+        )}
       </nav>
     </>
   );

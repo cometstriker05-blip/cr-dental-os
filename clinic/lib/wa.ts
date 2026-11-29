@@ -72,7 +72,6 @@ function sessionPayloads(m: Outgoing): Record<string, unknown>[] {
 function templatePayload(m: Outgoing): Record<string, unknown> {
   const t = m.template!;
   const components: Record<string, unknown>[] = [];
-  if (m.doc) components.push({ type: "header", parameters: [{ type: "document", document: { link: absolute(m.doc.url), filename: m.doc.name } }] });
   components.push({ type: "body", parameters: t.params.map((text) => ({ type: "text", text })) });
   if (t.urlSuffix) components.push({ type: "button", sub_type: "url", index: "0", parameters: [{ type: "text", text: t.urlSuffix }] });
   t.buttonPayloads?.forEach((payload, i) => components.push({ type: "button", sub_type: "quick_reply", index: String(i), parameters: [{ type: "payload", payload }] }));

@@ -6,7 +6,8 @@
     "dev": "next dev -p 3200",
     "build": "next build",
     "start": "next start",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "wa:templates": "node scripts/wa-templates.mjs"
   },
   "dependencies": {
     "@electric-sql/pglite": "^0.3.8",

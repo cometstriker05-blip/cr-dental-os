@@ -12,20 +12,20 @@ const REASONS = ["Consultation", "Tooth pain", "Scaling", "Filling", "Root canal
 
 type Match = { id: number; name: string; age: number | null; opNo: string | null; hasDetails: boolean };
 
-export function BookingButton({ today, slots, size = "md", label = "New booking" }: { today: string; slots: string[]; size?: "sm" | "md"; label?: string }) {
+export function BookingButton({ today, slots, size = "md", label = "New booking", phone }: { today: string; slots: string[]; size?: "sm" | "md"; label?: string; phone?: string }) {
   const [open, setOpen] = useState(false);
   return (
     <>
       <Button variant="primary" size={size} onClick={() => setOpen(true)}><CalendarPlus size={16} />{label}</Button>
-      {open && <BookingDialog today={today} slots={slots} onClose={() => setOpen(false)} />}
+      {open && <BookingDialog today={today} slots={slots} initialPhone={phone} onClose={() => setOpen(false)} />}
     </>
   );
 }
 
-function BookingDialog({ today, slots, onClose }: { today: string; slots: string[]; onClose: () => void }) {
+function BookingDialog({ today, slots, onClose, initialPhone = "" }: { today: string; slots: string[]; onClose: () => void; initialPhone?: string }) {
   const router = useRouter();
   const { run, pending } = useAction();
-  const [phone, setPhone] = useState("");
+  const [phone, setPhone] = useState(initialPhone);
   const [name, setName] = useState("");
   const [matches, setMatches] = useState<Match[]>([]);
   const [picked, setPicked] = useState<Match | null>(null);

@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState, useTransition } from "react";
 import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { ArrowUp, X } from "lucide-react";
 import { ask, type Answer } from "@/app/(staff)/assistant";
 
@@ -13,6 +14,8 @@ export function Assistant() {
   const [pending, start] = useTransition();
   const input = useRef<HTMLInputElement>(null);
   const body = useRef<HTMLDivElement>(null);
+  // Pages with a bottom action bar push the orb up so it never covers a button.
+  const raised = usePathname().startsWith("/visit");
 
   useEffect(() => { if (open) setTimeout(() => input.current?.focus(), 50); }, [open]);
   useEffect(() => { body.current?.scrollTo({ top: 1e6, behavior: "smooth" }); }, [log]);
@@ -36,13 +39,13 @@ export function Assistant() {
   return (
     <>
       <button onClick={() => setOpen((o) => !o)} aria-label={open ? "Close the assistant" : "Open the assistant"} title="Assistant (Ctrl+J)"
-        className="fixed z-30 right-4 lg:right-6 bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-6 h-14 w-14 rounded-full bg-[#04090b] shadow-pop grid place-items-center transition-transform hover:scale-[1.04] active:scale-95">
+        className={`fixed z-30 right-4 lg:right-6 ${raised ? "bottom-[calc(140px+env(safe-area-inset-bottom))] lg:bottom-[84px]" : "bottom-[calc(76px+env(safe-area-inset-bottom))] lg:bottom-6"} h-14 w-14 rounded-full bg-[#04090b] shadow-pop grid place-items-center transition-transform hover:scale-[1.04] active:scale-95`}>
         <Orb size={56} busy={pending} />
       </button>
 
       {open && (
         <div role="dialog" aria-label="Assistant"
-          className="pop fixed z-30 right-3 lg:right-6 bottom-[calc(144px+env(safe-area-inset-bottom))] lg:bottom-[92px] w-[calc(100vw-24px)] max-w-[380px] max-h-[min(560px,calc(100dvh-180px))] flex flex-col rounded-2xl bg-surface shadow-pop overflow-hidden">
+          className={`pop fixed z-30 right-3 lg:right-6 ${raised ? "bottom-[calc(208px+env(safe-area-inset-bottom))] lg:bottom-[152px]" : "bottom-[calc(144px+env(safe-area-inset-bottom))] lg:bottom-[92px]"} w-[calc(100vw-24px)] max-w-[380px] max-h-[min(560px,calc(100dvh-180px))] flex flex-col rounded-2xl bg-surface shadow-pop overflow-hidden`}>
           <div className="flex items-center justify-between px-4 h-12 border-b border-line">
             <p className="text-[14px] font-semibold">Assistant</p>
             <button onClick={() => setOpen(false)} aria-label="Close" className="h-8 w-8 -mr-1.5 grid place-items-center rounded-lg text-muted hover:bg-sunken"><X size={17} /></button>

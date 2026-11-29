@@ -78,9 +78,9 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
               <h2 className="text-[13px] font-medium text-muted mb-2 px-1">{label}</h2>
               <Card className="divide-y divide-line">
                 {list.map(({ a, p }: any) => (
-                  <div key={a.id} className={cx("flex items-center gap-3.5 px-4 sm:px-5 py-3.5", ["cancelled", "no_show"].includes(a.status) && "opacity-55")}>
-                    <span className="w-[68px] shrink-0 text-[14px] font-semibold tnum">{fmtTime(a.time)}</span>
-                    <Avatar name={p.name} />
+                  <div key={a.id} className={cx("flex items-center gap-2.5 sm:gap-3.5 px-4 sm:px-5 py-3.5", ["cancelled", "no_show"].includes(a.status) && "opacity-55")}>
+                    <span className="w-[58px] sm:w-[68px] shrink-0 text-[13.5px] sm:text-[14px] font-semibold tnum">{fmtTime(a.time)}</span>
+                    <span className="hidden sm:block"><Avatar name={p.name} /></span>
                     <Link href={`/patients/${p.id}`} className="min-w-0 flex-1 group">
                       <p className="font-medium text-[14.5px] truncate group-hover:underline underline-offset-2">{p.name}{p.age != null && <span className="text-muted font-normal"> · {p.age}</span>}</p>
                       <p className="text-[13px] text-muted truncate">{a.reason} · <span className="tnum">{fmtPhone(p.phone)}</span>{a.note && <span className="text-amber"> · {a.note}</span>}</p>

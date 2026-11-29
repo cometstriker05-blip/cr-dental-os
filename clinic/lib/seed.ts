@@ -37,12 +37,12 @@ async function fill(db: any) {
 
   await db.insert(s.medicines).values([
     { name: "Cap. Amoxicillin 500 mg", short: "amox", dose: "1-0-1", days: "5 days", group: "penicillin" },
-    { name: "Tab. Amoxicillin + Clavulanate 625 mg", short: "augmentin", dose: "1-0-1", days: "5 days", group: "penicillin" },
+    { name: "Tab. Amoxicillin-Clavulanate 625 mg", short: "augmentin", dose: "1-0-1", days: "5 days", group: "penicillin" },
     { name: "Tab. Azithromycin 500 mg", short: "azithro", dose: "1-0-0", days: "3 days" },
     { name: "Tab. Metronidazole 400 mg", short: "metro", dose: "1-1-1", days: "5 days" },
     { name: "Cap. Clindamycin 300 mg", short: "clinda", dose: "1-1-1", days: "5 days" },
     { name: "Tab. Ibuprofen 400 mg", short: "ibu", dose: "1-0-1 after food", days: "3 days", group: "nsaid" },
-    { name: "Tab. Aceclofenac 100 mg + Paracetamol 325 mg", short: "aceclo", dose: "1-0-1 after food", days: "3 days", group: "nsaid" },
+    { name: "Tab. Aceclofenac-Paracetamol 100/325", short: "aceclo", dose: "1-0-1 after food", days: "3 days", group: "nsaid" },
     { name: "Tab. Ketorolac 10 mg", short: "ketorol", dose: "SOS for pain", days: "3 days", group: "nsaid" },
     { name: "Tab. Paracetamol 650 mg", short: "pcm", dose: "1-1-1 after food", days: "3 days" },
     { name: "Cap. Pantoprazole 40 mg", short: "panto", dose: "1-0-0 before food", days: "5 days" },
@@ -84,12 +84,12 @@ async function fill(db: any) {
   // An earlier sitting for Ramesh so his record and balance aren't empty.
   const [v] = await db.insert(s.visits).values({
     patientId: ramesh.id, doctorId: doc.id, complaint: "Pain in lower left back tooth", findings: "36 deep caries, tender on percussion",
-    treatment: "36 access opening, working length", nextVisit: "Cleaning & shaping in 1 week", status: "signed", signedAt: new Date(Date.now() - 7 * 86400000),
+    treatment: "36 access opening, working length", nextVisit: "Cleaning & shaping in 1 week", status: "signed", signedAt: new Date(Date.now() - 7 * 86400000), docToken: "demoRameshRx00000000001",
     rx: [{ drug: "Tab. Ibuprofen 400 mg", dose: "1-0-1 after food", days: "3 days" }],
     work: [{ tooth: "36", procedure: "Root canal (molar)", fee: 6500 }, { tooth: "36", procedure: "IOPA X-ray", fee: 200 }],
     createdAt: new Date(Date.now() - 7 * 86400000),
   }).returning();
-  await db.insert(s.payments).values({ patientId: ramesh.id, visitId: v.id, receiptNo: "R-2399", amount: 3000, method: "UPI", createdAt: new Date(Date.now() - 7 * 86400000) });
+  await db.insert(s.payments).values({ patientId: ramesh.id, visitId: v.id, receiptNo: "R-2399", amount: 3000, method: "UPI", docToken: "demoRameshReceipt000001", createdAt: new Date(Date.now() - 7 * 86400000) });
   await db.insert(s.labOrders).values([
     { patientId: lakshmi.id, work: "PFM crown", teeth: "26", shade: "A2", lab: "Precision Dental Lab", sentOn: addDays(today, -6), dueOn: today, status: "received" },
   ]);
