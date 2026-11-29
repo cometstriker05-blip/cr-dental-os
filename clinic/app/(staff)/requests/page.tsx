@@ -1,3 +1,4 @@
+import { AutoRefresh } from "@/components/AutoRefresh";
 import { asc, desc, eq, inArray } from "drizzle-orm";
 import Link from "next/link";
 import { requireSession } from "@/lib/auth";
@@ -28,6 +29,7 @@ export default async function Requests() {
 
   return (
     <>
+      <AutoRefresh seconds={20} />
       <PageHeader title="Requests" sub="Phone bookings. The patient fills their details on WhatsApp, then you confirm."
         actions={<BookingButton today={today} slots={clinic.slots} />} />
 

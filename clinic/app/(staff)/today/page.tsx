@@ -1,3 +1,4 @@
+import { AutoRefresh } from "@/components/AutoRefresh";
 import Link from "next/link";
 import { and, asc, eq, gte, inArray, sql } from "drizzle-orm";
 import { ChevronLeft, ChevronRight } from "lucide-react";
@@ -40,6 +41,7 @@ export default async function Today({ searchParams }: { searchParams: Promise<{ 
 
   return (
     <>
+      <AutoRefresh seconds={20} />
       <PageHeader
         title={dayLabel(date) === "Today" ? "Today" : dayLabel(date)}
         sub={fmtDate(date, { weekday: "long", day: "numeric", month: "long" })}
