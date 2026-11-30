@@ -158,3 +158,49 @@ export function DayStrip({ appts, startHour = 9, endHour = 21, onPick, active }:
     </div>
   );
 }
+
+/** How much of a bill is paid: green fill, amber for what's left. */
+export function PaidBar({ paid, total, className = "" }: { paid: number; total: number; className?: string }) {
+  const pct = total > 0 ? Math.min(100, Math.max(0, (paid / total) * 100)) : 100;
+  const full = pct >= 99.99;
+  return (
+    <span className={`block h-1.5 rounded-full overflow-hidden ${full ? "bg-emerald-500" : "bg-amber-200 dark:bg-amber-400/25"} ${className}`} title={`${Math.round(pct)}% paid`}>
+      {!full && <span className="block h-full bg-emerald-500 rounded-full" style={{ width: `${pct}%` }} />}
+    </span>
+  );
+}
+
+/** Lab case path: Sent, At the lab, Checking, Back, Fitted. Tap a step to move it there. */
+export const LAB_STEPS = [
+  { key: "submitted", label: "Sent", color: "bg-slate-500", text: "text-slate-600 dark:text-slate-300" },
+  { key: "in_progress", label: "At lab", color: "bg-sky-500", text: "text-sky-700 dark:text-sky-300" },
+  { key: "quality_check", label: "Checking", color: "bg-amber-500", text: "text-amber-700 dark:text-amber-300" },
+  { key: "ready", label: "Back", color: "bg-teal-500", text: "text-teal-700 dark:text-teal-300" },
+  { key: "delivered", label: "Fitted", color: "bg-emerald-500", text: "text-emerald-700 dark:text-emerald-300" },
+];
+
+export function LabSteps({ status, late, onStep }: { status: string; late?: boolean; onStep?: (s: string) => void }) {
+  const at = LAB_STEPS.findIndex((s) => s.key === status);
+  const cancelled = status === "cancelled";
+  return (
+    <div className={`flex items-center gap-1 ${cancelled ? "opacity-40 grayscale" : ""}`} role="group" aria-label="Lab progress">
+      {LAB_STEPS.map((s, i) => {
+        const reached = at >= i;
+        const now = at === i;
+        return (
+          <button
+            key={s.key}
+            type="button"
+            onClick={() => onStep?.(s.key)}
+            disabled={!onStep || now}
+            title={s.label}
+            className="group flex flex-col items-center gap-1 min-w-[3.25rem]"
+          >
+            <span className={`h-1.5 w-full rounded-full transition-colors ${reached ? (late && now ? "bg-rose-500" : s.color) : "bg-ink/[0.08] group-hover:bg-ink/[0.16]"}`} />
+            <span className={`text-[10.5px] leading-none ${now ? `font-semibold ${late ? "text-rose-600" : s.text}` : reached ? "text-ink/60" : "text-faint"}`}>{s.label}</span>
+          </button>
+        );
+      })}
+    </div>
+  );
+}

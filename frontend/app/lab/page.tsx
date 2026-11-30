@@ -3,7 +3,7 @@
 import { useEffect, useMemo, useState } from "react";
 import Link from "next/link";
 import PageHeader from "@/components/PageHeader";
-import { statusLabel } from "@/components/StatusBadge";
+import { LabSteps } from "@/components/Status";
 import Segmented from "@/components/Segmented";
 import { Plus } from "lucide-react";
 import { api } from "@/lib/api";
@@ -15,7 +15,6 @@ import { useToast } from "@/components/Toast";
 import { dateKey, formatDate, titleCase } from "@/lib/format";
 
 const CASE_TYPES = ["crown", "bridge", "implant", "denture", "aligner", "other"];
-const STATUSES = ["submitted", "in_progress", "quality_check", "ready", "delivered", "cancelled"];
 const OPEN = new Set(["submitted", "in_progress", "quality_check", "ready"]);
 const input = "w-full border border-line rounded-md px-3 py-2 text-sm bg-surface text-ink";
 
@@ -125,10 +124,7 @@ export default function LabPage() {
                   <span className="text-muted">No due date</span>
                 )}
               </div>
-              <select aria-label="Status" value={c.status} onChange={(e) => updateStatus(c, e.target.value)}
-                className="text-[13px] border rounded-md pl-2.5 h-8 bg-surface text-ink w-40">
-                {STATUSES.map((s) => <option key={s} value={s}>{statusLabel(s)}</option>)}
-              </select>
+              <LabSteps status={c.status} late={!!late} onStep={(st) => updateStatus(c, st)} />
             </div>
           );
         })}

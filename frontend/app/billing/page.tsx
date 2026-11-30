@@ -8,6 +8,7 @@ import { MessageCircle, Plus, Printer, Search, X } from "lucide-react";
 import { api } from "@/lib/api";
 import StatCard from "@/components/StatCard";
 import StatusBadge from "@/components/StatusBadge";
+import { PaidBar } from "@/components/Status";
 import Modal from "@/components/Modal";
 import SlideOver from "@/components/SlideOver";
 import PatientPicker, { type PickedPatient } from "@/components/PatientPicker";
@@ -302,7 +303,8 @@ function BillingInner() {
               </div>
               <div className="text-right shrink-0">
                 <p className="tabular-nums text-sm text-ink">{formatINR(inv.total)}</p>
-                {balance(inv) > 0 ? <p className="tabular-nums text-xs text-warning">{formatINR(balance(inv))} due</p> : <StatusBadge status={inv.status} />}
+                <PaidBar paid={Number(inv.amount_paid) || 0} total={Number(inv.total) || 0} className="w-20 ml-auto my-1" />
+                {balance(inv) > 0 ? <p className="tabular-nums text-xs text-amber-700 dark:text-amber-300">{formatINR(balance(inv))} due</p> : <p className="text-xs text-emerald-700 dark:text-emerald-300">Paid</p>}
               </div>
             </button>
           </li>
@@ -317,7 +319,7 @@ function BillingInner() {
               <th className="px-3 h-9 font-medium">Invoice</th>
               <th className="px-3 h-9 font-medium">Date</th>
               <th className="px-3 h-9 font-medium text-right">Amount</th>
-              <th className="px-3 h-9 font-medium text-right">Balance</th>
+              <th className="px-3 h-9 font-medium text-right">Paid</th>
               <th className="px-4 h-9 font-medium">Status</th>
             </tr>
           </thead>
@@ -333,8 +335,11 @@ function BillingInner() {
                 <td className="px-3 py-2.5 text-muted tabular-nums text-[13px] whitespace-nowrap">{inv.invoice_number}</td>
                 <td className="px-3 py-2.5 text-muted text-[13px] whitespace-nowrap">{formatDate(inv.created_at)}</td>
                 <td className="px-3 py-2.5 text-right tabular-nums text-ink">{formatINR(inv.total)}</td>
-                <td className={`px-3 py-2.5 text-right tabular-nums ${balance(inv) > 0 ? "text-warning font-medium" : "text-faint"}`}>
-                  {balance(inv) > 0 ? formatINR(balance(inv)) : "\u2013"}
+                <td className="px-3 py-2.5 w-40">
+                  <PaidBar paid={Number(inv.amount_paid) || 0} total={Number(inv.total) || 0} />
+                  <span className={`block mt-1 text-right tabular-nums text-xs ${balance(inv) > 0 ? "text-amber-700 dark:text-amber-300 font-medium" : "text-emerald-700 dark:text-emerald-300"}`}>
+                    {balance(inv) > 0 ? `${formatINR(balance(inv))} due` : "Paid in full"}
+                  </span>
                 </td>
                 <td className="px-4 py-2.5"><StatusBadge status={inv.status} /></td>
               </tr>
@@ -393,6 +398,7 @@ function BillingInner() {
                 {selected.discount > 0 && <div className="flex justify-between text-muted"><dt>Discount</dt><dd className="tabular-nums">−{formatINR(selected.discount, { paise: true })}</dd></div>}
                 <div className="flex justify-between font-semibold text-ink border-t border-line pt-2"><dt>Total</dt><dd className="tabular-nums">{formatINR(selected.total, { paise: true })}</dd></div>
                 <div className="flex justify-between text-muted"><dt>Paid</dt><dd className="tabular-nums">{formatINR(selected.amount_paid, { paise: true })}</dd></div>
+                <PaidBar paid={Number(selected.amount_paid) || 0} total={Number(selected.total) || 0} className="!h-2 my-1" />
                 <div className={`flex justify-between font-semibold ${balance(selected) > 0 ? "text-warning" : "text-success"}`}>
                   <dt>{balance(selected) > 0 ? "Balance due" : "Fully paid"}</dt>
                   <dd className="tabular-nums">{balance(selected) > 0 ? formatINR(balance(selected), { paise: true }) : ""}</dd>
