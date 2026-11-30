@@ -104,28 +104,45 @@ def send(
         return row
     try:
         if template and not _in_window(db, number):
-            row.wa_id = _post({"to": number, "type": "template", "template": _template(template)})
-        elif document:
-            row.wa_id = _post({"to": number, "type": "document", "document": {
-                "link": _abs(document["url"]), "filename": document["name"], "caption": body[:1000]}})
-        elif buttons:
-            row.wa_id = _post({"to": number, "type": "interactive", "interactive": {
-                "type": "button", "body": {"text": body[:1024]},
-                "action": {"buttons": [{"type": "reply", "reply": {"id": b["id"][:256], "title": b["title"][:20]}} for b in buttons[:3]]},
-            }})
-        elif link:
-            row.wa_id = _post({"to": number, "type": "interactive", "interactive": {
-                "type": "cta_url", "body": {"text": body[:1024]},
-                "action": {"name": "cta_url", "parameters": {"display_text": link["label"][:20], "url": _abs(link["url"])}},
-            }})
+            try:
+                row.wa_id = _post({"to": number, "type": "template", "template": _template(template)})
+            except WhatsAppError as e:
+                # Template not approved yet (or missing): a normal message still
+                # reaches anyone who has written to the clinic in the last 24 hours.
+                try:
+                    row.wa_id = _session(number, body, link, buttons, document)
+                except WhatsAppError:
+                    raise e
         else:
-            row.wa_id = _post({"to": number, "type": "text", "text": {"body": body[:4096], "preview_url": False}})
+            row.wa_id = _session(number, body, link, buttons, document)
         row.status = "sent"
     except Exception as e:  # network or Meta error: keep the reason on the row
         row.status = "failed"
         row.error = str(e)[:500]
     db.commit()
     return row
+
+
+def _session(number: str, body: str, link, buttons, document) -> Optional[str]:
+    """A normal (non-template) message: document, reply buttons, a link button, or text."""
+    if document:
+        return _post({"to": number, "type": "document", "document": {
+            "link": _abs(document["url"]), "filename": document["name"], "caption": body[:1000]}})
+    if buttons:
+        return _post({"to": number, "type": "interactive", "interactive": {
+            "type": "button", "body": {"text": body[:1024]},
+            "action": {"buttons": [{"type": "reply", "reply": {"id": b["id"][:256], "title": b["title"][:20]}} for b in buttons[:3]]},
+        }})
+    if link:
+        url = _abs(link["url"])
+        try:
+            return _post({"to": number, "type": "interactive", "interactive": {
+                "type": "cta_url", "body": {"text": body[:1024]},
+                "action": {"name": "cta_url", "parameters": {"display_text": link["label"][:20], "url": url}},
+            }})
+        except WhatsAppError:
+            body = f"{body}\n\n{link['label']}: {url}"  # Meta refuses some link buttons (e.g. a laptop address)
+    return _post({"to": number, "type": "text", "text": {"body": body[:4096], "preview_url": True}})
 
 
 def _abs(url: str) -> str:
