@@ -9,6 +9,7 @@ import Avatar from "@/components/Avatar";
 import Odontogram from "@/components/Odontogram";
 import SlideOver from "@/components/SlideOver";
 import StatusBadge from "@/components/StatusBadge";
+import { apptTone } from "@/lib/status";
 import Modal from "@/components/Modal";
 import PatientForm from "@/components/PatientForm";
 import BookingModal from "@/components/BookingModal";
@@ -75,6 +76,10 @@ export default function PatientDetailPage() {
   const [doctors, setDoctors] = useState<any[]>([]);
   const [error, setError] = useState<string | null>(null);
   const [tab, setTab] = useState<Tab>("Overview");
+  // Called in from the doctor's board (?visit=…): open straight on the clinical notes.
+  useEffect(() => {
+    if (new URLSearchParams(window.location.search).get("visit")) setTab("Clinical");
+  }, []);
 
   const [editing, setEditing] = useState(false);
   const [booking, setBooking] = useState(false);
@@ -544,18 +549,32 @@ export default function PatientDetailPage() {
       )}
 
       {tab === "Visits" && (
-        <div className="border border-line rounded-xl bg-surface divide-y divide-line">
-          {appointments.length === 0 && <p className="px-5 py-8 text-sm text-muted text-center">No appointments yet.</p>}
-          {appointments.map((a) => (
-            <Link key={a.id} href={`/appointments?open=${a.id}`} className="px-5 py-3 flex items-center gap-4 text-sm hover:bg-paper">
-              <span className="w-40 shrink-0 text-ink tabular-nums">{formatDate(a.start_time)}, {formatTime(a.start_time)}</span>
-              <span className="flex-1 min-w-0 truncate">
-                <span className="text-ink">{a.reason || "Appointment"}</span>
-                {a.doctor_name && <span className="text-muted"> · {a.doctor_name}</span>}
-              </span>
-              <StatusBadge kind="appointment" status={a.status} />
-            </Link>
-          ))}
+        <div className="border border-line rounded-xl bg-surface px-4 sm:px-5 py-4">
+          {appointments.length === 0 && <p className="py-6 text-sm text-muted text-center">No appointments yet.</p>}
+          <ol className="relative">
+            {appointments.map((a, i) => {
+              const t = apptTone(a.status);
+              const Icon = t.icon;
+              return (
+                <li key={a.id} className="relative flex gap-3.5 pb-4 last:pb-0">
+                  {i < appointments.length - 1 && <span className="absolute left-[15px] top-8 bottom-0 w-0.5 bg-line" aria-hidden />}
+                  <span className={`relative z-10 w-8 h-8 rounded-full flex items-center justify-center shrink-0 ${t.solid}`} title={t.label}>
+                    <Icon size={14} strokeWidth={2.2} className="text-white" />
+                  </span>
+                  <Link href={`/appointments?open=${a.id}`} className="flex-1 min-w-0 rounded-lg px-3 py-1.5 -my-0.5 hover:bg-paper">
+                    <p className="text-sm text-ink">
+                      <span className="font-medium">{a.reason || "Appointment"}</span>
+                      {a.doctor_name && <span className="text-muted"> · {a.doctor_name}</span>}
+                    </p>
+                    <p className="text-xs tabular-nums">
+                      <span className="text-muted">{formatDate(a.start_time)}, {formatTime(a.start_time)}</span>
+                      <span className={`ml-2 font-medium ${t.text}`}>{t.label}</span>
+                    </p>
+                  </Link>
+                </li>
+              );
+            })}
+          </ol>
         </div>
       )}
 
