@@ -975,3 +975,60 @@ class PlatformUser(Base):
     hashed_password = Column(String, nullable=False)
     created_at = Column(DateTime, default=datetime.utcnow)
     last_login_at = Column(DateTime, nullable=True)
+
+
+# =========================================================================
+# Phone bookings with a WhatsApp form, the WhatsApp log, and the doctor's
+# handwritten visit. Self-created on first use (see app.plan.ensure_tables).
+# =========================================================================
+
+class IntakeForm(Base):
+    """The patient's own details form for a phone booking, opened from WhatsApp."""
+    __tablename__ = "intake_forms"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    token = Column(String, nullable=False, unique=True, index=True)
+    appointment_id = Column(String, ForeignKey("appointments.id"), nullable=False, index=True)
+    patient_id = Column(String, ForeignKey("patients.id"), nullable=False)
+    answers = Column(JSON, nullable=True)
+    filled_by = Column(String, nullable=True)        # "patient" or "desk"
+    submitted_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+
+
+class WaMessage(Base):
+    """Every WhatsApp message sent to or received from a patient."""
+    __tablename__ = "wa_messages"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    patient_id = Column(String, ForeignKey("patients.id"), nullable=True, index=True)
+    phone = Column(String, nullable=False, index=True)   # E.164 without "+", e.g. 919840012345
+    direction = Column(String, nullable=False)           # "out", "in"
+    kind = Column(String, nullable=True)                 # form, confirmed, suggest, rx, text, reply...
+    body = Column(Text, nullable=True)
+    meta = Column(JSON, nullable=True)
+    wa_id = Column(String, nullable=True, index=True)
+    status = Column(String, nullable=True)               # sent, delivered, read, failed, received
+    error = Column(Text, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow, index=True)
+
+
+class Visit(Base):
+    """One sitting in the chair: what the doctor wrote, the prescription, and the ink."""
+    __tablename__ = "visits"
+
+    id = Column(String, primary_key=True, default=gen_uuid)
+    appointment_id = Column(String, ForeignKey("appointments.id"), nullable=True, index=True)
+    patient_id = Column(String, ForeignKey("patients.id"), nullable=False, index=True)
+    doctor_id = Column(String, ForeignKey("users.id"), nullable=False)
+    complaint = Column(Text, nullable=True)
+    findings = Column(Text, nullable=True)
+    treatment = Column(Text, nullable=True)
+    advice = Column(Text, nullable=True)
+    next_visit = Column(String, nullable=True)
+    rx = Column(JSON, nullable=True)        # [{"drug", "dose", "when", "days"}]
+    ink = Column(Text, nullable=True)       # PNG data URL of the handwriting pad
+    doc_token = Column(String, nullable=True, unique=True, index=True)
+    signed_at = Column(DateTime, nullable=True)
+    created_at = Column(DateTime, default=datetime.utcnow)
+    updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)

@@ -12,7 +12,7 @@ from app.routers import (
     branches_router, inventory_router, lab_router, hr_router, waitlist_router,
     crm_router, communication_router, settings_router, voice_router,
     treatment_plans_router, documents_router, reminders_router, admin_router,
-    clinic_router, reports_router, ai_router, platform_router,
+    clinic_router, reports_router, ai_router, platform_router, requests_router, visits_router,
 )
 
 # Schema creation is a one-time operation, not something that should run on
@@ -93,6 +93,8 @@ app.include_router(clinic_router.router)
 app.include_router(reports_router.router)
 app.include_router(ai_router.router)
 app.include_router(platform_router.router)
+app.include_router(requests_router.router)
+app.include_router(visits_router.router)
 
 
 @app.get("/api/health")
