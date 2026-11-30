@@ -16,6 +16,9 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/Toast";
 import { getClinic } from "@/lib/clinic";
 import { firstName, formatINR, formatTime, phoneForLinks } from "@/lib/format";
+import { DayStrip, StatusLegend } from "@/components/Status";
+import { apptTone, sinceLabel } from "@/lib/status";
+import { CheckCircle2, Clock } from "lucide-react";
 
 // The one action that moves each visit forward, right from the schedule.
 const NEXT: Record<string, { status: string; label: string }> = {
@@ -73,12 +76,23 @@ function RevenueChart({ trend }: { trend: TrendPoint[] }) {
   );
 }
 
+// Each kind of reminder keeps one colour: birthdays pink, lab teal, overdue red, money amber.
+const TONE_BG: Record<string, string> = {
+  "text-accent": "bg-pink-100 text-pink-700 dark:bg-pink-400/15 dark:text-pink-200",
+  "text-clinical": "bg-teal-100 text-teal-700 dark:bg-teal-400/15 dark:text-teal-200",
+  "text-danger": "bg-rose-100 text-rose-700 dark:bg-rose-400/15 dark:text-rose-200",
+  "text-warning": "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200",
+  "text-muted": "bg-slate-100 text-slate-600 dark:bg-slate-400/15 dark:text-slate-300",
+};
+
 function AttentionRow({ icon: Icon, tone, title, detail, href, action }: {
   icon: any; tone: string; title: React.ReactNode; detail?: React.ReactNode; href?: string; action?: React.ReactNode;
 }) {
   const body = (
     <>
-      <Icon size={16} strokeWidth={1.75} className={`shrink-0 ${tone}`} aria-hidden />
+      <span className={`w-8 h-8 rounded-full shrink-0 flex items-center justify-center ${TONE_BG[tone] || "bg-ink/[0.05] text-muted"}`}>
+        <Icon size={15} strokeWidth={2} aria-hidden />
+      </span>
       <span className="flex-1 min-w-0">
         <span className="block text-sm text-ink truncate">{title}</span>
         {detail && <span className="block text-xs text-muted truncate">{detail}</span>}
@@ -125,6 +139,8 @@ export default function TodayPage() {
   const [me, setMe] = useState<any>(null);
   const [error, setError] = useState<string | null>(null);
   const [busy, setBusy] = useState<string | null>(null);
+  const [filter, setFilter] = useState<string | null>(null);
+  const [flash, setFlash] = useState<string | null>(null);
 
   const load = useCallback(() => {
     api.dashboardSummary().then((s) => { setSummary(s); setError(null); }).catch((e) => setError(e.message));
@@ -133,7 +149,7 @@ export default function TodayPage() {
   useEffect(() => {
     load();
     api.me().then(setMe).catch(() => {});
-    const t = setInterval(load, 60_000); // keep the front desk view fresh
+    const t = setInterval(load, 20_000); // keep the front desk view fresh
     window.addEventListener("dos:changed", load); // something was done from the assistant
     return () => { clearInterval(t); window.removeEventListener("dos:changed", load); };
   }, [load]);
@@ -166,10 +182,18 @@ export default function TodayPage() {
   const done = active.filter((a) => a.status === "completed").length;
   const waiting = active.filter((a) => a.status === "checked_in");
   const att = summary?.attention;
+  const counts: Record<string, number> = {};
+  for (const a of active) counts[a.status] = (counts[a.status] || 0) + 1;
+  const shown = filter ? schedule.filter((a) => a.status === filter) : schedule;
+  function pick(id: string) {
+    setFlash(id);
+    document.getElementById(`appt-${id}`)?.scrollIntoView({ behavior: "smooth", block: "center" });
+    setTimeout(() => setFlash(null), 1600);
+  }
   const clinicName = getClinic().clinic_name;
 
   const attentionCount = att
-    ? att.birthdays.length + att.lab_ready.length + att.lab_overdue.length + att.low_stock.length +
+    ? att.birthdays.length + att.lab_ready.length + att.lab_overdue.length + (me?.role === "admin" ? att.low_stock.length : 0) +
       (att.waitlist_waiting ? 1 : 0) + (att.recall_due ? 1 : 0) + (summary.outstanding_count ? 1 : 0)
     : 0;
 
@@ -194,8 +218,19 @@ export default function TodayPage() {
       ) : summary ? (
         <>
           <MorningBrief role={me?.role} />
+          <section className="border border-line rounded-xl bg-surface px-4 sm:px-5 pt-4 pb-3 mb-6">
+            <div className="flex flex-col gap-3 mb-3">
+              <div>
+                <p className="text-xs text-muted">The day so far</p>
+                <p className="text-2xl font-semibold text-ink tabular-nums">{done}<span className="text-faint font-normal text-lg"> / {active.length} seen</span></p>
+              </div>
+              <StatusLegend counts={counts} active={filter} onToggle={setFilter} order={["scheduled", "confirmed", "checked_in", "in_progress", "completed", "no_show"]} />
+            </div>
+            <DayStrip appts={schedule} onPick={pick} active={filter} />
+          </section>
+
           <div className="grid grid-cols-2 lg:grid-cols-4 gap-3 mb-8">
-            <StatCard label="Visits today" value={`${done} of ${active.length}`} sub={waiting.length ? `${waiting.length} waiting now` : active.length ? "done so far" : "nothing booked yet"} href="/appointments" />
+            <StatCard label="Waiting now" value={String(waiting.length)} sub={waiting.length ? `longest ${sinceLabel(waiting.map((w) => w.checked_in_at).filter(Boolean).sort()[0], now.getTime()) || "just arrived"}` : "no one in the waiting room"} tone={waiting.length ? "warning" : undefined} href="/appointments" />
             <StatCard label="Collected today" value={formatINR(summary.revenue_today)} sub={`${formatINR(summary.revenue_this_month)} this month`} href="/billing" />
             <StatCard label="Outstanding" value={formatINR(summary.outstanding_total)} sub={`${summary.outstanding_count} unpaid invoice${summary.outstanding_count === 1 ? "" : "s"}`} tone="warning" href="/billing?filter=outstanding" />
             <StatCard label="Patients" value={summary.patients_total.toLocaleString("en-IN")} sub={`${summary.new_patients_this_month} new this month`} href="/patients" />
@@ -214,26 +249,40 @@ export default function TodayPage() {
                 </EmptyState>
               ) : (
                 <ul className="divide-y divide-line">
-                  {schedule.map((a) => {
+                  {shown.length === 0 && <li className="px-5 py-8 text-sm text-muted text-center">No one in this state right now.</li>}
+                  {shown.map((a) => {
                     const start = new Date(a.start_time);
                     const end = new Date(a.end_time);
                     const isNow = start <= now && end > now && !["completed", "cancelled", "no_show"].includes(a.status);
                     const step = NEXT[a.status];
-                    // Cancelled / no-show: struck out and greyed, not faded, so it stays readable.
+                    const t = apptTone(a.status);
+                    const Icon = t.icon;
                     const dim = ["cancelled", "no_show"].includes(a.status);
+                    const chair = a.status === "in_progress";
+                    const waitMins = a.status === "checked_in" && a.checked_in_at ? (now.getTime() - new Date(a.checked_in_at).getTime()) / 60000 : 0;
                     return (
-                      <li key={a.id} className={`relative flex items-center gap-3 sm:gap-4 px-4 sm:px-5 py-3`}>
-                        {isNow && <span className="absolute left-0 top-2 bottom-2 w-[3px] rounded-r bg-clinical" title="Happening now" />}
-                        <div className="w-[4.25rem] sm:w-[4.75rem] shrink-0">
-                          <p className={`tabular-nums text-sm font-medium whitespace-nowrap ${dim ? "text-muted line-through" : isNow ? "text-clinical" : "text-ink"}`}>{formatTime(a.start_time)}</p>
+                      <li id={`appt-${a.id}`} key={a.id}
+                        className={`relative flex items-center gap-3 sm:gap-4 pl-4 pr-4 sm:pr-5 py-3 transition-colors ${chair ? "bg-violet-50 dark:bg-violet-500/10" : ""} ${flash === a.id ? "bg-amber-50 dark:bg-amber-400/10" : ""}`}>
+                        <span className={`absolute left-0 top-0 bottom-0 w-1 ${t.dot}`} aria-hidden />
+                        <div className="w-[4.25rem] sm:w-[4.75rem] shrink-0 pl-1">
+                          <p className={`tabular-nums text-sm font-semibold whitespace-nowrap ${dim ? "text-muted line-through" : isNow ? "text-ink" : "text-ink/80"}`}>{formatTime(a.start_time)}</p>
                           <p className="tabular-nums text-xs text-faint">{Math.round((end.getTime() - start.getTime()) / 60000)} min</p>
                         </div>
+                        <span title={t.label} className={`w-8 h-8 shrink-0 rounded-full flex items-center justify-center ${t.solid} ${chair ? "pulse-dot text-violet-500" : ""}`}>
+                          <Icon size={15} strokeWidth={2.2} className="text-white" />
+                        </span>
                         <div className="flex-1 min-w-0">
-                          <Link href={`/patients/${a.patient_id}`} className={`text-sm font-medium hover:underline underline-offset-2 truncate block ${dim ? "text-muted" : "text-ink"}`}>{a.patient_name}</Link>
-                          <p className="text-xs text-muted truncate">{[a.reason, a.doctor_name].filter(Boolean).join(" · ") || "Appointment"}</p>
-                          <div className="sm:hidden mt-1"><StatusBadge kind="appointment" status={a.status} /></div>
+                          <Link href={`/patients/${a.patient_id}`} className={`text-sm font-semibold hover:underline underline-offset-2 truncate block ${dim ? "text-muted line-through" : "text-ink"}`}>{a.patient_name}</Link>
+                          <p className="text-xs text-muted truncate">
+                            <span className={`font-medium ${t.text}`}>{t.label}</span>
+                            {[a.reason, a.doctor_name].filter(Boolean).map((x: string) => ` · ${x}`).join("")}
+                          </p>
                         </div>
-                        <div className="hidden sm:block"><StatusBadge kind="appointment" status={a.status} /></div>
+                        {a.status === "checked_in" && (
+                          <span className={`hidden sm:inline-flex shrink-0 items-center gap-1 rounded-full px-2 h-6 text-xs font-semibold tabular-nums ${waitMins > 20 ? "bg-rose-100 text-rose-700 dark:bg-rose-400/15 dark:text-rose-200" : "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200"}`} title="Waiting for">
+                            <Clock size={12} /> {sinceLabel(a.checked_in_at, now.getTime()) || "now"}
+                          </span>
+                        )}
                         <div className="sm:w-28 shrink-0 flex justify-end">
                           {step ? (
                             <Button size="sm" variant={a.status === "checked_in" || a.status === "in_progress" ? "default" : "outline"} disabled={busy === a.id} onClick={() => advance(a)}>
@@ -241,8 +290,8 @@ export default function TodayPage() {
                             </Button>
                           ) : a.status === "completed" && a.invoice_id ? (
                             <Link href={`/billing?invoice=${a.invoice_id}`}
-                              className={`text-[13px] hover:underline underline-offset-2 ${a.invoice_status === "paid" ? "text-muted" : "text-warning font-medium"}`}>
-                              {a.invoice_status === "paid" ? "Paid" : "Payment due"}
+                              className={`inline-flex items-center gap-1 h-7 px-2.5 rounded-full text-xs font-semibold ${a.invoice_status === "paid" ? "bg-emerald-50 text-emerald-700 dark:bg-emerald-400/10 dark:text-emerald-300" : "bg-amber-100 text-amber-800 dark:bg-amber-400/15 dark:text-amber-200"}`}>
+                              {a.invoice_status === "paid" ? <><CheckCircle2 size={13} /> Paid</> : <><ReceiptIndianRupee size={13} /> Due</>}
                             </Link>
                           ) : a.status === "completed" && canBill ? (
                             <Button asChild size="sm" variant="outline">
@@ -292,7 +341,7 @@ export default function TodayPage() {
                     <AttentionRow icon={ReceiptIndianRupee} tone="text-warning" title={`${summary.outstanding_count} unpaid invoice${summary.outstanding_count === 1 ? "" : "s"}`}
                       detail={`${formatINR(summary.outstanding_total)} to collect`} href="/billing?filter=outstanding" />
                   )}
-                  {att.low_stock.length > 0 && (
+                  {att.low_stock.length > 0 && me?.role === "admin" && (
                     <AttentionRow icon={Package} tone="text-warning" title={`${att.low_stock.length} item${att.low_stock.length === 1 ? "" : "s"} running low`}
                       detail={att.low_stock.map((i: any) => i.title).join(", ")} href="/stocks" />
                   )}

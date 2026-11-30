@@ -34,7 +34,7 @@ export function StatusLegend({ counts, active, onToggle, order = ["scheduled", "
   order?: string[];
 }) {
   return (
-    <div className="flex gap-1.5 overflow-x-auto pb-0.5" role="group" aria-label="Filter by status">
+    <div className="flex flex-wrap gap-1.5" role="group" aria-label="Filter by status">
       {order.map((s) => {
         const t = APPT[s];
         const n = counts[s] || 0;
@@ -99,5 +99,62 @@ export function Journey({ status, onStep }: { status: string; onStep?: (status: 
         );
       })}
     </ol>
+  );
+}
+
+/**
+ * The whole day on one strip: every visit is a block at its time, coloured by
+ * where it is, with a line for now. Reads at a glance from across the desk.
+ */
+export function DayStrip({ appts, startHour = 9, endHour = 21, onPick, active }: {
+  appts: { id: string; start_time: string; end_time: string; status: string; patient_name?: string }[];
+  startHour?: number;
+  endHour?: number;
+  onPick?: (id: string) => void;
+  active?: string | null;
+}) {
+  const span = (endHour - startHour) * 60;
+  const pos = (iso: string) => {
+    const d = new Date(iso);
+    return Math.min(100, Math.max(0, (((d.getHours() - startHour) * 60 + d.getMinutes()) / span) * 100));
+  };
+  const now = new Date();
+  const nowPct = pos(now.toISOString());
+  const hours = Array.from({ length: endHour - startHour + 1 }, (_, i) => startHour + i);
+  return (
+    <div className="select-none">
+      <div className="relative h-9 rounded-lg bg-ink/[0.035] overflow-hidden">
+        {hours.slice(1, -1).map((h) => (
+          <span key={h} className="absolute top-0 bottom-0 w-px bg-ink/[0.06]" style={{ left: `${((h - startHour) * 60 / span) * 100}%` }} />
+        ))}
+        {appts.filter((a) => a.status !== "cancelled").map((a) => {
+          const t = apptTone(a.status);
+          const left = pos(a.start_time);
+          const width = Math.max(0.8, pos(a.end_time) - left);
+          return (
+            <button
+              key={a.id}
+              type="button"
+              onClick={() => onPick?.(a.id)}
+              title={`${a.patient_name || "Patient"} · ${t.label}`}
+              className={`absolute top-1.5 bottom-1.5 rounded-[4px] ${t.dot} hover:brightness-110 transition-opacity ${active && a.status !== active ? "opacity-20" : ""}`}
+              style={{ left: `calc(${left}% + 1px)`, width: `calc(${width}% - 2px)` }}
+            />
+          );
+        })}
+        {nowPct > 0 && nowPct < 100 && (
+          <span className="absolute top-0 bottom-0 w-0.5 bg-ink" style={{ left: `${nowPct}%` }} aria-label="Now">
+            <span className="absolute -top-0.5 -left-[3px] w-2 h-2 rounded-full bg-ink" />
+          </span>
+        )}
+      </div>
+      <div className="relative h-4 mt-1">
+        {hours.filter((h) => h % 3 === 0).map((h) => (
+          <span key={h} className={`absolute text-[10px] text-faint tabular-nums whitespace-nowrap ${h === startHour ? "" : h === endHour ? "-translate-x-full" : "-translate-x-1/2"}`} style={{ left: `${((h - startHour) * 60 / span) * 100}%` }}>
+            {h === 12 ? "12 pm" : h > 12 ? `${h - 12} pm` : `${h} am`}
+          </span>
+        ))}
+      </div>
+    </div>
   );
 }
