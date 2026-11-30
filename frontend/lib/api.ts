@@ -1,6 +1,6 @@
 export const API_BASE = "/api";
 
-function getToken(): string | null {
+export function getToken(): string | null {
   if (typeof window === "undefined") return null;
   return localStorage.getItem("dental_os_token");
 }
@@ -449,4 +449,32 @@ export const api = {
       method: "POST",
       body: JSON.stringify({ run_at: runAt || null }),
     }),
+
+  // Phone bookings and the patient's WhatsApp form
+  listRequests: () => request<any[]>("/requests"),
+  createRequest: (data: { name: string; phone: string; start_time: string; duration: number; doctor_id: string; reason?: string }) =>
+    request<any>("/requests", { method: "POST", body: JSON.stringify(data) }),
+  confirmRequest: (id: string) => request<any>(`/requests/${id}/confirm`, { method: "POST" }),
+  suggestRequestTime: (id: string, start_time: string) =>
+    request<any>(`/requests/${id}/suggest`, { method: "POST", body: JSON.stringify({ start_time }) }),
+  resendRequestForm: (id: string) => request<any>(`/requests/${id}/resend`, { method: "POST" }),
+  publicForm: (token: string, clinic?: string | null) =>
+    request<any>(`/public/forms/${token}${clinic ? `?clinic=${encodeURIComponent(clinic)}` : ""}`),
+  submitPublicForm: (token: string, clinic: string | null | undefined, data: any) =>
+    request<any>(`/public/forms/${token}${clinic ? `?clinic=${encodeURIComponent(clinic)}` : ""}`, { method: "POST", body: JSON.stringify(data) }),
+
+  // WhatsApp
+  whatsappStatus: () => request<{ connected: boolean }>("/whatsapp/status"),
+  whatsappMessages: (patientId?: string) => request<any[]>(`/whatsapp/messages${patientId ? `?patient_id=${patientId}` : ""}`),
+  sendWhatsapp: (patient_id: string, body: string) =>
+    request<any>("/whatsapp/messages", { method: "POST", body: JSON.stringify({ patient_id, body }) }),
+
+  // The doctor's visit
+  startVisit: (appointment_id: string) => request<{ id: string }>("/visits/start", { method: "POST", body: JSON.stringify({ appointment_id }) }),
+  getVisit: (id: string) => request<any>(`/visits/${id}`),
+  listVisits: (patientId: string) => request<any[]>(`/visits?patient_id=${patientId}`),
+  saveVisit: (id: string, data: any) => request<any>(`/visits/${id}`, { method: "PUT", body: JSON.stringify(data) }),
+  readVisitInk: (id: string, ink: string) =>
+    request<any>(`/visits/${id}/read`, { method: "POST", body: JSON.stringify({ ink }), timeoutMs: 90_000 }),
+  signVisit: (id: string, data: any) => request<any>(`/visits/${id}/sign`, { method: "POST", body: JSON.stringify(data) }),
 };

@@ -117,7 +117,18 @@ export default function QueuePage() {
     }
   }
 
-  const callIn = (a: Appt) => move(a, "in_progress", () => router.push(`/patients/${a.patient_id}?visit=${a.id}`));
+  // Opening the visit puts the patient in the chair and opens the writing pad.
+  async function openVisit(a: Appt) {
+    setBusy(a.id);
+    try {
+      const v = await api.startVisit(a.id);
+      router.push(`/visit/${v.id}`);
+    } catch (e: any) {
+      toast(e.message, "error");
+      setBusy(null);
+    }
+  }
+  const callIn = openVisit;
   const finish = (a: Appt) => move(a, "completed", () => toast(`${a.patient_name} is done`, "success"));
   const nextUp = lanes.waiting[0];
 
@@ -157,8 +168,8 @@ export default function QueuePage() {
             </div>
           </div>
           <div className="flex gap-2 shrink-0">
-            <Button asChild variant="outline" className="bg-white/10 border-white/25 text-white hover:bg-white/20 hover:text-white">
-              <Link href={`/patients/${a.patient_id}?visit=${a.id}`}>Open notes</Link>
+            <Button variant="outline" onClick={() => openVisit(a)} disabled={busy === a.id} className="bg-white/10 border-white/25 text-white hover:bg-white/20 hover:text-white">
+              Open notes
             </Button>
             <Button onClick={() => finish(a)} disabled={busy === a.id} className="bg-white text-violet-700 hover:bg-white/90">
               <CheckCircle2 size={16} /> Finish visit

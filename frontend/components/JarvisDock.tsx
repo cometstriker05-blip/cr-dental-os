@@ -27,7 +27,7 @@ export default function JarvisDock() {
   const [text, setText] = useState("");
   const [summoned, setSummoned] = useState(false);
   // Visits get the orb out of the way of the sticky sign bar.
-  const raised = pathname.startsWith("/queue/");
+  const raised = pathname.startsWith("/visit/");
   if (!j || !j.available || pathname === "/assistant") return null;
   if ((!active && !summoned) || dismissed) {
     return (

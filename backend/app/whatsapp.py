@@ -99,7 +99,7 @@ def send(
     db.flush()
     if not configured():
         row.status = "failed"
-        row.error = "WhatsApp isn't connected yet (WA_TOKEN and WA_PHONE_NUMBER_ID)."
+        row.error = "WhatsApp isn't connected yet."
         db.commit()
         return row
     try:

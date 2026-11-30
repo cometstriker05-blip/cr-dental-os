@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import {
   BellRing, Building2, CalendarCheck, CalendarDays, ChartColumn, ChevronsUpDown, FlaskConical,
   Hourglass, House, Keyboard, AudioLines, Lock, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
-  Settings, Stethoscope, Sun, UserCog, UserRound, Users, type LucideIcon,
+  Inbox, Settings, Stethoscope, Sun, UserCog, UserRound, Users, type LucideIcon,
 } from "lucide-react";
 import { clearToken, api } from "@/lib/api";
 import { useTheme } from "@/components/ThemeProvider";
@@ -30,6 +30,7 @@ const NAV: { label?: string; items: NavItem[] }[] = [
     items: [
       { href: "/queue", label: "My patients", icon: Stethoscope, roles: [D, A] },
       { href: "/today", label: "Today", icon: House, roles: [R, A] },
+      { href: "/requests", label: "Requests", icon: Inbox, roles: [R, A] },
       { href: "/appointments", label: "Appointments", icon: CalendarDays },
       { href: "/patients", label: "Patients", icon: Users },
       { href: "/billing", label: "Billing", icon: ReceiptIndianRupee, roles: [R, A] },
@@ -272,7 +273,8 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
     return () => window.removeEventListener("keydown", onKey);
   }, [router]);
 
-  const isPublic = PUBLIC_PATHS.has(pathname);
+  // /f/… is the patient's booking form, opened from WhatsApp.
+  const isPublic = PUBLIC_PATHS.has(pathname) || pathname.startsWith("/f/");
 
   useEffect(() => {
     if (isPublic) return;
