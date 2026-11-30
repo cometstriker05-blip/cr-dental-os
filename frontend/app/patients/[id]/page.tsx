@@ -553,7 +553,7 @@ export default function PatientDetailPage() {
                 <span className="text-ink">{a.reason || "Appointment"}</span>
                 {a.doctor_name && <span className="text-muted"> · {a.doctor_name}</span>}
               </span>
-              <StatusBadge status={a.status} />
+              <StatusBadge kind="appointment" status={a.status} />
             </Link>
           ))}
         </div>

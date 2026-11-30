@@ -1,4 +1,6 @@
-/** Two-letter initials on a neutral disc. Names carry the identity; the avatar just anchors the row. */
+import { personHue } from "@/lib/status";
+
+/** Two-letter initials on a soft disc; each person keeps the same colour on every screen. */
 export function initialsOf(name?: string | null) {
   if (!name) return "";
   const parts = name.replace(/^Dr\.?\s+/i, "").replace(/\(.*?\)/g, "").split(/\s+/).filter(Boolean);
@@ -9,7 +11,7 @@ export default function Avatar({ name, size = 32, className = "" }: { name?: str
   return (
     <span
       aria-hidden
-      className={`inline-flex items-center justify-center rounded-full bg-ink/[0.06] text-ink/70 font-medium shrink-0 select-none ${className}`}
+      className={`inline-flex items-center justify-center rounded-full font-semibold ${personHue(name)} shrink-0 select-none ${className}`}
       style={{ width: size, height: size, fontSize: Math.max(10, Math.round(size * 0.36)) }}
     >
       {initialsOf(name)}

@@ -103,6 +103,18 @@ def _cancel_pending_schedules(db: Session, appointment_id: str) -> None:
     ).update({"status": models.CallScheduleStatus.CANCELLED}, synchronize_session=False)
 
 
+def _alerts(p) -> Optional[str]:
+    """Allergies and medical history in one short line, or None when there's nothing to flag."""
+    if not p:
+        return None
+    parts = []
+    for v in (p.allergies, p.medical_history):
+        v = (v or "").strip()
+        if v and v.lower() not in {"none", "nil", "no", "na", "n/a", "-"}:
+            parts.append(v)
+    return "; ".join(parts)[:200] or None
+
+
 def _with_names(db: Session, appts: List[models.Appointment], patients=None, doctors=None) -> List[schemas.AppointmentDetailOut]:
     """Attach patient/doctor names. Callers that already hold the rows pass them in to skip the lookups."""
     if patients is None:
@@ -130,6 +142,10 @@ def _with_names(db: Session, appts: List[models.Appointment], patients=None, doc
             doctor_name=doctors.get(a.doctor_id),
             confirmed_at=a.confirmed_at,
             checked_in_at=a.checked_in_at,
+            updated_at=a.updated_at,
+            patient_dob=p.date_of_birth if p else None,
+            patient_gender=p.gender if p else None,
+            patient_alerts=_alerts(p),
             invoice_id=inv.id if inv else None,
             invoice_status=(inv.status.value if hasattr(inv.status, "value") else inv.status) if inv else None,
         ))

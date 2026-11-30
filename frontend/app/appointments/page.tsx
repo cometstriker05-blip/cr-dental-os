@@ -17,23 +17,14 @@ import PageHeader from "@/components/PageHeader";
 import Segmented from "@/components/Segmented";
 import { ChevronLeft, ChevronRight, MessageCircle, Phone, Plus, Printer } from "lucide-react";
 import { INTEGRATIONS_ENABLED } from "@/lib/config";
+import { Journey, StatusLegend } from "@/components/Status";
+import { apptTone, sinceLabel } from "@/lib/status";
 import { dateKey, dayLabel, formatDate, formatTime, phoneForLinks } from "@/lib/format";
 
 const DAY_START = 8;   // 8 am
 const DAY_END = 21;    // 9 pm
 const PX_PER_MIN = 1.25;
 const GRID_HEIGHT = (DAY_END - DAY_START) * 60 * PX_PER_MIN;
-
-// Event blocks: a tinted card with a coloured leading edge, as in a good calendar app.
-const BLOCK: Record<string, string> = {
-  scheduled: "bg-surface border-lineStrong border-l-ink/35 text-ink",
-  confirmed: "bg-clinical/[0.07] border-clinical/20 border-l-clinical text-ink",
-  checked_in: "bg-warning/[0.09] border-warning/25 border-l-warning text-ink",
-  in_progress: "bg-clinical border-clinical border-l-clinical text-white dark:text-surface",
-  completed: "bg-ink/[0.03] border-line border-l-success text-ink/55",
-  cancelled: "bg-transparent border-line border-l-line text-faint line-through",
-  no_show: "bg-danger/[0.05] border-danger/20 border-l-danger text-danger",
-};
 
 // What the front desk does next, by current status.
 const NEXT_STEP: Record<string, { status: string; label: string } | undefined> = {
@@ -99,6 +90,9 @@ function AppointmentsInner() {
   });
   const [view, setView] = useState<"day" | "week">("day");
   const [doctorFilter, setDoctorFilter] = useState<string>("all");
+  const [statusFilter, setStatusFilter] = useState<string | null>(null);
+  const [tick, setTick] = useState(Date.now());
+  useEffect(() => { const t = setInterval(() => setTick(Date.now()), 30_000); return () => clearInterval(t); }, []);
   const [appointments, setAppointments] = useState<any[]>([]);
   const [doctors, setDoctors] = useState<any[]>([]);
   const [loading, setLoading] = useState(true);
@@ -156,13 +150,9 @@ function AppointmentsInner() {
   });
   const counts = useMemo(() => {
     const active = dayAppts.filter((a) => a.status !== "cancelled");
-    return {
-      total: active.length,
-      waiting: active.filter((a) => a.status === "checked_in").length,
-      inChair: active.filter((a) => a.status === "in_progress").length,
-      done: active.filter((a) => a.status === "completed").length,
-      noShow: active.filter((a) => a.status === "no_show").length,
-    };
+    const by: Record<string, number> = {};
+    for (const a of active) by[a.status] = (by[a.status] || 0) + 1;
+    return by;
   }, [dayAppts]);
 
   async function setStatus(a: any, status: string, extra: Record<string, any> = {}) {
@@ -265,19 +255,8 @@ function AppointmentsInner() {
 
       {view === "day" && (
         <>
-          <div className="flex gap-x-3.5 sm:gap-x-5 mb-3 text-[13px] whitespace-nowrap overflow-x-auto">
-            {[
-              ["Booked", counts.total, "text-ink"],
-              ["Waiting", counts.waiting, "text-warning"],
-              ["In chair", counts.inChair, "text-clinical"],
-              ["Done", counts.done, "text-success"],
-              ["No-show", counts.noShow, "text-danger"],
-            ].map(([label, n, tone]) => (
-              <span key={label as string} className="flex items-baseline gap-1.5">
-                <span className={`tabular-nums font-semibold ${(n as number) ? tone : "text-faint"}`}>{n as number}</span>
-                <span className="text-muted">{label}</span>
-              </span>
-            ))}
+          <div className="mb-3">
+            <StatusLegend counts={counts} active={statusFilter} onToggle={setStatusFilter} />
           </div>
 
           <div data-cal-scroll className="border border-line rounded-xl bg-surface overflow-auto max-h-[calc(100vh-15.5rem)] min-h-[420px] relative">
@@ -318,20 +297,29 @@ function AppointmentsInner() {
                         if (top < 0 || top >= (DAY_END - DAY_START) * 60) return null;
                         const mins = Math.max(15, (new Date(a.end_time).getTime() - new Date(a.start_time).getTime()) / 60000);
                         const compact = mins < 45; // too short for two lines: name, time and treatment share one
+                        const t = apptTone(a.status);
+                        const Icon = t.icon;
+                        const dimmed = statusFilter && a.status !== statusFilter;
+                        const live = a.status === "in_progress";
                         return (
                           <button
                             key={a.id}
                             onClick={() => setSelected(a)}
-                            className={`absolute left-1 right-1.5 z-10 rounded-[5px] border border-l-[3px] px-2 text-left overflow-hidden hover:shadow-panel hover:z-30 transition-shadow ${BLOCK[a.status] || BLOCK.scheduled} ${compact ? "py-0" : "py-1"}`}
+                            className={`absolute left-1 right-1.5 z-10 rounded-md border border-l-4 px-2 text-left overflow-hidden hover:shadow-panel hover:z-30 transition-all ${t.soft} ${t.bar} ${compact ? "py-0" : "py-1"} ${dimmed ? "opacity-20 saturate-0" : ""} ${live ? "shadow-md" : ""}`}
                             style={{ top: top * PX_PER_MIN + 1, height: mins * PX_PER_MIN - 2 }}
                           >
-                            <p className="truncate text-xs leading-[1.1rem]">
-                              <span className="font-semibold">{a.patient_name || "Patient"}</span>
-                              <span className="opacity-60 tabular-nums"> {formatTime(a.start_time)}</span>
-                              {compact && a.reason && <span className="opacity-60"> {"·"} {a.reason}</span>}
-                              {a.no_show_risk_score > 0.6 && <span title="High no-show risk" className="ml-1 inline-block w-1.5 h-1.5 rounded-full bg-danger align-middle" />}
+                            <p className="flex items-center gap-1.5 text-xs leading-[1.1rem] min-w-0">
+                              <Icon size={12} strokeWidth={2.4} className="shrink-0 opacity-80" aria-hidden />
+                              <span className="font-semibold truncate">{a.patient_name || "Patient"}</span>
+                              <span className="opacity-60 tabular-nums shrink-0">{formatTime(a.start_time)}</span>
+                              {compact && a.reason && <span className="opacity-60 truncate">{"·"} {a.reason}</span>}
+                              {a.status === "checked_in" && a.checked_in_at && (
+                                <span className="ml-auto shrink-0 rounded-full bg-amber-500 text-white px-1.5 text-[10px] font-semibold tabular-nums" title="Waiting for">{sinceLabel(a.checked_in_at, tick)}</span>
+                              )}
+                              {live && <span className="ml-auto shrink-0 w-1.5 h-1.5 rounded-full bg-white pulse-dot text-white" title="In the chair now" />}
+                              {a.no_show_risk_score > 0.6 && ["scheduled", "confirmed"].includes(a.status) && <span title="High no-show risk" className="ml-auto shrink-0 w-1.5 h-1.5 rounded-full bg-rose-500" />}
                             </p>
-                            {!compact && <p className="text-xs opacity-65 truncate leading-4">{a.reason || "Appointment"}</p>}
+                            {!compact && <p className="text-xs opacity-70 truncate leading-4 pl-[18px]">{a.reason || "Appointment"}</p>}
                           </button>
                         );
                       })}
@@ -349,7 +337,7 @@ function AppointmentsInner() {
                 {offGrid.map((a) => (
                   <button key={a.id} onClick={() => setSelected(a)} className="w-full text-left px-5 py-3 flex items-center justify-between text-sm hover:bg-paper">
                     <span className="text-ink font-medium">{formatTime(a.start_time)} · {a.patient_name}</span>
-                    <StatusBadge status={a.status} />
+                    <StatusBadge kind="appointment" status={a.status} />
                   </button>
                 ))}
               </div>
@@ -379,7 +367,7 @@ function AppointmentsInner() {
                   {list.length === 0 && <p className="text-xs text-faint px-1.5 py-1">Free</p>}
                   {list.map((a) => (
                     <button key={a.id} onClick={() => setSelected(a)}
-                      className={`w-full text-left rounded-[5px] border border-l-[3px] px-2 py-1 ${BLOCK[a.status] || BLOCK.scheduled}`}>
+                      className={`w-full text-left rounded-md border border-l-4 px-2 py-1 ${apptTone(a.status).soft} ${apptTone(a.status).bar} ${statusFilter && a.status !== statusFilter ? "opacity-20 saturate-0" : ""}`}>
                       <p className="text-xs font-semibold truncate">{a.patient_name}</p>
                       <p className="text-xs opacity-60 tabular-nums">{formatTime(a.start_time)}</p>
                     </button>
@@ -438,6 +426,13 @@ function AppointmentsInner() {
               </div>
             </div>
 
+            <div className="rounded-xl border border-line bg-paper/60 px-2 pt-3 pb-2">
+              <Journey status={selected.status} onStep={(s) => setStatus(selected, s)} />
+              {(selected.status === "cancelled" || selected.status === "no_show") && (
+                <p className={`text-center text-xs font-medium mt-2 ${apptTone(selected.status).text}`}>{apptTone(selected.status).label}</p>
+              )}
+            </div>
+
             {selected.patient_phone && (
               <div className="grid grid-cols-2 gap-2">
                 <Button asChild variant="outline"><a href={`tel:+${phoneForLinks(selected.patient_phone)}`}><Phone size={15} /> Call</a></Button>
@@ -464,7 +459,7 @@ function AppointmentsInner() {
               </div>
               <div>
                 <dt className="text-xs text-muted">Status</dt>
-                <dd><StatusBadge status={selected.status} /></dd>
+                <dd><StatusBadge kind="appointment" status={selected.status} /></dd>
               </div>
             </dl>
 

@@ -231,9 +231,9 @@ export default function TodayPage() {
                         <div className="flex-1 min-w-0">
                           <Link href={`/patients/${a.patient_id}`} className={`text-sm font-medium hover:underline underline-offset-2 truncate block ${dim ? "text-muted" : "text-ink"}`}>{a.patient_name}</Link>
                           <p className="text-xs text-muted truncate">{[a.reason, a.doctor_name].filter(Boolean).join(" · ") || "Appointment"}</p>
-                          <div className="sm:hidden mt-1"><StatusBadge status={a.status} /></div>
+                          <div className="sm:hidden mt-1"><StatusBadge kind="appointment" status={a.status} /></div>
                         </div>
-                        <div className="hidden sm:block"><StatusBadge status={a.status} /></div>
+                        <div className="hidden sm:block"><StatusBadge kind="appointment" status={a.status} /></div>
                         <div className="sm:w-28 shrink-0 flex justify-end">
                           {step ? (
                             <Button size="sm" variant={a.status === "checked_in" || a.status === "in_progress" ? "default" : "outline"} disabled={busy === a.id} onClick={() => advance(a)}>

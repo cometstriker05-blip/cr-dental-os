@@ -238,6 +238,11 @@ class AppointmentDetailOut(AppointmentOut):
     doctor_name: Optional[str] = None
     confirmed_at: Optional[UtcDatetime] = None
     checked_in_at: Optional[UtcDatetime] = None
+    updated_at: Optional[UtcDatetime] = None
+    # What the doctor needs at a glance on the waiting list.
+    patient_dob: Optional[date] = None
+    patient_gender: Optional[str] = None
+    patient_alerts: Optional[str] = None
     # Set once a completed visit has been billed, so the desk isn't offered "Bill" twice.
     invoice_id: Optional[str] = None
     invoice_status: Optional[str] = None

@@ -6,7 +6,7 @@ import { useEffect, useState } from "react";
 import {
   BellRing, Building2, CalendarCheck, CalendarDays, ChartColumn, ChevronsUpDown, FlaskConical,
   Hourglass, House, Keyboard, AudioLines, Lock, LogOut, Menu, Moon, Package, PenLine, PhoneCall, Plus, ReceiptIndianRupee, Search,
-  Settings, Sun, UserCog, UserRound, Users, type LucideIcon,
+  Settings, Stethoscope, Sun, UserCog, UserRound, Users, type LucideIcon,
 } from "lucide-react";
 import { clearToken, api } from "@/lib/api";
 import { useTheme } from "@/components/ThemeProvider";
@@ -23,35 +23,37 @@ const PUBLIC_PATHS = new Set(["/login", "/forgot-password", "/reset-password", "
 
 type NavItem = { href: string; label: string; icon: LucideIcon; roles?: string[]; hidden?: boolean };
 
+// Each role sees only the screens it works in. Admin sees everything.
+const R = "receptionist", D = "doctor", A = "admin";
 const NAV: { label?: string; items: NavItem[] }[] = [
-  { items: [{ href: "/", label: "Assistant", icon: AudioLines }, { href: "/today", label: "Today", icon: House }] },
   {
-    label: "Daily",
     items: [
+      { href: "/queue", label: "My patients", icon: Stethoscope, roles: [D, A] },
+      { href: "/today", label: "Today", icon: House, roles: [R, A] },
       { href: "/appointments", label: "Appointments", icon: CalendarDays },
       { href: "/patients", label: "Patients", icon: Users },
-      { href: "/billing", label: "Billing", icon: ReceiptIndianRupee },
+      { href: "/billing", label: "Billing", icon: ReceiptIndianRupee, roles: [R, A] },
       { href: "/lab", label: "Lab work", icon: FlaskConical },
-      { href: "/waitlist", label: "Waitlist", icon: Hourglass },
     ],
   },
   {
-    label: "Practice",
+    label: "Follow-ups",
     items: [
-      { href: "/recalls", label: "Recalls", icon: BellRing },
-      { href: "/stocks", label: "Inventory", icon: Package },
-      { href: "/reports", label: "Reports", icon: ChartColumn, roles: ["admin", "doctor"] },
-      { href: "/scribble", label: "Handwritten diary", icon: PenLine },
-      { href: "/voice-calls", label: "AI calls", icon: PhoneCall, hidden: !AI_ENABLED },
+      { href: "/waitlist", label: "Waitlist", icon: Hourglass, roles: [R, A] },
+      { href: "/recalls", label: "Recalls", icon: BellRing, roles: [R, A] },
+      { href: "/scribble", label: "Paper diary", icon: PenLine, roles: [R, A] },
+      { href: "/voice-calls", label: "AI calls", icon: PhoneCall, roles: [R, A], hidden: !AI_ENABLED },
     ],
   },
   {
-    label: "Admin",
+    label: "Clinic",
     items: [
-      { href: "/staff", label: "Staff", icon: UserCog, roles: ["admin"] },
-      { href: "/hr", label: "Attendance & leave", icon: CalendarCheck },
-      { href: "/branches", label: "Branches", icon: Building2, roles: ["admin"] },
-      { href: "/settings", label: "Settings", icon: Settings },
+      { href: "/reports", label: "Reports", icon: ChartColumn, roles: [A, D] },
+      { href: "/stocks", label: "Inventory", icon: Package, roles: [A] },
+      { href: "/staff", label: "Staff", icon: UserCog, roles: [A] },
+      { href: "/hr", label: "Attendance & leave", icon: CalendarCheck, roles: [A] },
+      { href: "/branches", label: "Branches", icon: Building2, roles: [A] },
+      { href: "/settings", label: "Settings", icon: Settings, roles: [A] },
     ],
   },
 ];
@@ -59,7 +61,7 @@ const NAV: { label?: string; items: NavItem[] }[] = [
 /** Roles allowed on a page, taken from the same NAV entries that hide it from the menu. */
 function rolesFor(pathname: string): string[] | undefined {
   for (const g of NAV) for (const it of g.items) {
-    if (it.roles && it.href !== "/" && (pathname === it.href || pathname.startsWith(it.href + "/"))) return it.roles;
+    if (it.roles && (pathname === it.href || pathname.startsWith(it.href + "/"))) return it.roles;
   }
   return undefined;
 }
@@ -257,7 +259,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
         return;
       }
       if (now - lastG < 1200) {
-        const dest: Record<string, string> = { h: "/", t: "/today", d: "/today", p: "/patients", a: "/appointments", r: "/appointments", b: "/billing" };
+        const dest: Record<string, string> = { h: "/", q: "/queue", t: "/today", d: "/today", p: "/patients", a: "/appointments", r: "/appointments", b: "/billing" };
         const to = dest[e.key.toLowerCase()];
         if (to) {
           e.preventDefault();
@@ -326,7 +328,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
 
       {/* The work surface: a white panel inset from the canvas on desktop, full-bleed on phones.
           The assistant home ("/") is its own full-bleed dark surface. */}
-      {pathname === "/" ? (
+      {pathname === "/assistant" ? (
         <div className="lg:pl-[232px] min-h-screen">
           <header className="lg:hidden h-14 border-b border-white/10 bg-[#03080a] flex items-center gap-2 px-3 sticky top-0 z-30">
             <button onClick={() => setMobileOpen(true)} aria-label="Open menu"
@@ -350,7 +352,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
               className="w-9 h-9 rounded-md flex items-center justify-center text-ink hover:bg-ink/[0.05]">
               <Menu size={19} />
             </button>
-            <Link href="/" aria-label="Assistant" className="flex items-center">
+            <Link href="/" aria-label="Home" className="flex items-center">
               <LogoMark size={22} />
             </Link>
             <div className="flex-1" />
@@ -389,6 +391,6 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
 function ShellPalette({ open, onClose, me }: { open: boolean; onClose: () => void; me: any }) {
   const j = useJarvis();
   const router = useRouter();
-  const onAsk = j?.available ? (q: string) => { onClose(); router.push("/"); j.ask(q); } : undefined;
+  const onAsk = j?.available ? (q: string) => { onClose(); router.push("/assistant"); j.ask(q); } : undefined;
   return <CommandPalette open={open} onClose={onClose} me={me} onAsk={onAsk} />;
 }

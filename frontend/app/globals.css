@@ -266,3 +266,22 @@ html.dark {
 }
 .jv-in { animation: jvIn 0.35s cubic-bezier(0.16, 1, 0.3, 1) both; }
 @media (prefers-reduced-motion: reduce) { .jv-in { animation: none; } }
+
+/* Status language helpers (lib/status.ts). */
+@layer utilities {
+  .bg-stripes {
+    background-image: repeating-linear-gradient(135deg, rgb(var(--color-line) / 0.55) 0 4px, transparent 4px 9px);
+  }
+  .pulse-dot { position: relative; }
+  .pulse-dot::after {
+    content: ""; position: absolute; inset: -3px; border-radius: 9999px;
+    background: currentColor; opacity: 0.35; animation: pulseRing 1.8s ease-out infinite;
+  }
+}
+@keyframes pulseRing {
+  0% { transform: scale(0.6); opacity: 0.45; }
+  100% { transform: scale(1.8); opacity: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .pulse-dot::after { animation: none; }
+}

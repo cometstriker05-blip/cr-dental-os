@@ -1,4 +1,6 @@
 import { Badge } from "@/components/ui/badge";
+import { StatusChip } from "@/components/Status";
+import { APPT } from "@/lib/status";
 
 // One colour language everywhere: neutral = booked/planned, teal = confirmed or
 // in hand, amber = needs someone's attention, green = done, red = went wrong.
@@ -55,7 +57,11 @@ export function statusLabel(status: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
-export default function StatusBadge({ status }: { status: string }) {
+export default function StatusBadge({ status, kind }: { status: string; kind?: "appointment" }) {
+  // Appointment states carry their colour and icon from lib/status.ts.
+  if (kind === "appointment" || ["scheduled", "confirmed", "checked_in", "in_progress", "no_show"].includes(status)) {
+    if (APPT[status]) return <StatusChip status={status} />;
+  }
   return (
     <Badge className={STATUS_STYLES[status] || "bg-ink/[0.05] text-muted"}>{statusLabel(status)}</Badge>
   );
