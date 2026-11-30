@@ -33,8 +33,10 @@ def _digits(phone: str) -> str:
 
 
 def _msg_out(m: models.WaMessage) -> dict:
+    meta = m.meta or {}
     return {"id": m.id, "direction": m.direction, "kind": m.kind, "body": m.body, "status": m.status,
-            "error": m.error, "created_at": m.created_at.isoformat() + "Z" if m.created_at else None, "meta": m.meta}
+            "error": m.error, "created_at": m.created_at.isoformat() + "Z" if m.created_at else None, "meta": meta,
+            "manual_url": meta.get("manual_url"), "manual_text": meta.get("manual_text"), "phone": m.phone}
 
 
 # --- the desk -----------------------------------------------------------------
@@ -109,6 +111,7 @@ def list_requests(db: Session = Depends(get_db), user: models.User = Depends(STA
             "filled_by": f.filled_by, "answers": f.answers, "sent_at": f.created_at.isoformat() + "Z",
             "allergies": p.allergies, "medical_history": p.medical_history,
             "last_message": _msg_out(last) if last else None,
+            "offered_time": _offered(last),
         })
     return out
 
@@ -143,6 +146,16 @@ def resend_form(appointment_id: str, db: Session = Depends(get_db), user: models
     return {"message": _msg_out(plan.send_booking_form(db, a, f, _slug(db)))}
 
 
+def _offered(m) -> Optional[str]:
+    """The time offered in the last "other time" message, if that was the last thing sent."""
+    if not m or m.kind != "suggest":
+        return None
+    for b in (m.meta or {}).get("buttons", []):
+        if b.get("id", "").startswith("move:"):
+            return b["id"].split(":", 2)[2]
+    return None
+
+
 def _404():
     raise HTTPException(404, "Not found")
 
@@ -151,7 +164,36 @@ def _404():
 
 @router.get("/api/whatsapp/status")
 def wa_status(user: models.User = Depends(STAFF)):
-    return {"connected": whatsapp.configured()}
+    return {"connected": whatsapp.configured(), "mode": "api" if whatsapp.configured() else "manual"}
+
+
+@router.post("/api/whatsapp/messages/{message_id}/opened")
+def wa_opened(message_id: str, db: Session = Depends(get_db), user: models.User = Depends(STAFF)):
+    """The desk opened the message in its own WhatsApp to send it."""
+    plan.ensure_tables(db)
+    m = db.get(models.WaMessage, message_id) or _404()
+    if m.status == "manual":
+        m.status = "opened"
+        db.commit()
+    return _msg_out(m)
+
+
+class Agreed(BaseModel):
+    start_time: datetime
+
+
+@router.post("/api/requests/{appointment_id}/agreed")
+def suggestion_agreed(appointment_id: str, payload: Agreed, db: Session = Depends(get_db), user: models.User = Depends(DESK)):
+    """One-tap mode: the patient replied YES to the offered time on WhatsApp."""
+    plan.ensure_tables(db)
+    a = db.get(models.Appointment, appointment_id) or _404()
+    length = a.end_time - a.start_time
+    _check_conflict(db, a.doctor_id, a.chair_id, payload.start_time, payload.start_time + length, exclude_id=a.id)
+    a.start_time, a.end_time = payload.start_time, payload.start_time + length
+    a.status = S.CONFIRMED
+    a.confirmed_at = datetime.utcnow()
+    db.commit()
+    return {"message": _msg_out(plan.send_confirmed(db, a))}
 
 
 @router.get("/api/whatsapp/messages")

@@ -13,6 +13,7 @@ import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/Toast";
 import { FAVOURITES, clash, type RxLine } from "@/lib/rx";
 import { ageFrom } from "@/lib/format";
+import { WhatsAppIcon, useWhatsApp } from "@/components/WhatsAppSend";
 
 type Notes = { complaint: string; findings: string; treatment: string; advice: string; next_visit: string; rx: RxLine[] };
 const EMPTY: Notes = { complaint: "", findings: "", treatment: "", advice: "", next_visit: "", rx: [] };
@@ -34,6 +35,7 @@ export default function VisitPage() {
   const { id } = useParams<{ id: string }>();
   const router = useRouter();
   const { toast } = useToast();
+  const wa = useWhatsApp();
   const pad = useRef<InkHandle>(null);
   const [visit, setVisit] = useState<any>(null);
   const [notes, setNotes] = useState<Notes>(EMPTY);
@@ -92,8 +94,8 @@ export default function VisitPage() {
     setBusy("sign");
     try {
       const r = await api.signVisit(id, payload());
-      if (r.message?.status === "failed") toast(`Signed. WhatsApp didn't go: ${r.message.error}`, "error");
-      else toast(r.message ? "Signed. Prescription sent on WhatsApp" : "Signed and filed", "success");
+      if (r.message) wa.deliver(r.message, "Signed. Prescription sent on WhatsApp");
+      else toast("Signed and filed", "success");
       load();
     } catch (e: any) { toast(e.message, "error"); }
     setBusy("");
@@ -272,14 +274,28 @@ export default function VisitPage() {
 }
 
 function WaState({ msg, hasRx }: { msg: any; hasRx: boolean }) {
+  const wa = useWhatsApp();
   if (!hasRx) return <p className="text-sm text-muted">No medicines, so nothing was sent on WhatsApp.</p>;
+  if (msg?.status === "manual") return (
+    <button onClick={() => wa.open(msg)} className="w-full h-11 rounded-lg bg-[#25d366] hover:bg-[#1fbe5b] text-[#0b141a] font-semibold inline-flex items-center justify-center gap-2">
+      <WhatsAppIcon size={18} /> Send prescription on WhatsApp
+    </button>
+  );
   const tone = !msg ? "bg-ink/[0.04] text-muted" :
     msg.status === "failed" ? "bg-rose-50 text-rose-800 border border-rose-200 dark:bg-rose-400/10 dark:text-rose-100" :
     msg.status === "read" ? "bg-sky-50 text-sky-800 border border-sky-200 dark:bg-sky-400/10 dark:text-sky-100" :
     "bg-emerald-50 text-emerald-800 border border-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-100";
   const text = !msg ? "Not sent" : msg.status === "failed" ? `WhatsApp didn't go: ${msg.error}` :
+    msg.status === "opened" ? "Opened in WhatsApp to send" :
     msg.status === "read" ? "Patient has read the prescription" : msg.status === "delivered" ? "Delivered to the patient's WhatsApp" : "Sent on WhatsApp";
-  return <p className={`rounded-lg px-3 py-2 text-sm ${tone}`}>{text}</p>;
+  return (
+    <div className="space-y-2">
+      <p className={`rounded-lg px-3 py-2 text-sm ${tone}`}>{text}</p>
+      {msg?.status === "opened" && msg.manual_url && (
+        <button onClick={() => wa.open(msg)} className="text-xs font-medium text-clinical hover:underline">Open in WhatsApp again</button>
+      )}
+    </div>
+  );
 }
 
 async function openPdf(id: string) {

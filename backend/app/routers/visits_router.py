@@ -38,7 +38,8 @@ def _out(db: Session, v: models.Visit) -> dict:
         "patient": {"id": p.id, "name": p.full_name, "phone": p.phone, "dob": p.date_of_birth.isoformat() if p.date_of_birth else None,
                     "gender": p.gender, "allergies": p.allergies, "conditions": p.medical_history,
                     "medicines": p.current_medications},
-        "rx_message": {"status": last.status, "error": last.error} if last else None,
+        "rx_message": {"id": last.id, "status": last.status, "error": last.error, "manual_url": (last.meta or {}).get("manual_url"),
+                       "manual_text": (last.meta or {}).get("manual_text"), "phone": last.phone} if last else None,
     }
 
 
@@ -192,7 +193,9 @@ def sign_visit(visit_id: str, payload: VisitIn, db: Session = Depends(get_db), u
     db.commit()
     t = tenancy.current(db)
     msg = plan.send_prescription(db, v, t.slug if t else None) if v.rx else None
-    return {"ok": True, "doc_token": v.doc_token, "message": {"status": msg.status, "error": msg.error} if msg else None}
+    return {"ok": True, "doc_token": v.doc_token, "message": {
+        "id": msg.id, "status": msg.status, "error": msg.error, "manual_url": (msg.meta or {}).get("manual_url"),
+        "manual_text": (msg.meta or {}).get("manual_text"), "phone": msg.phone} if msg else None}
 
 
 @router.get("/api/visits/{visit_id}/prescription.pdf")

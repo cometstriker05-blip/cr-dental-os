@@ -14,6 +14,7 @@ import { LogoMark } from "@/components/Logo";
 import CommandPalette, { useCommandPalette } from "@/components/CommandPalette";
 import JarvisDock from "@/components/JarvisDock";
 import { JarvisProvider, useJarvis } from "@/lib/jarvis";
+import { WhatsAppSendProvider } from "@/components/WhatsAppSend";
 import ShortcutsHelp, { useShortcutsHelp } from "@/components/ShortcutsHelp";
 import { AI_ENABLED } from "@/lib/config";
 import { getClinic, onClinicChange, setClinic } from "@/lib/clinic";
@@ -311,6 +312,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
 
   return (
     <JarvisProvider me={me}>
+    <WhatsAppSendProvider>
     <div className="min-h-screen bg-paper">
       <a href="#main-content" className="sr-only focusable">Skip to main content</a>
 
@@ -385,6 +387,7 @@ export default function NavShell({ children }: { children: React.ReactNode }) {
       <JarvisDock />
       <ShortcutsHelp open={helpOpen} onClose={() => setHelpOpen(false)} />
     </div>
+    </WhatsAppSendProvider>
     </JarvisProvider>
   );
 }

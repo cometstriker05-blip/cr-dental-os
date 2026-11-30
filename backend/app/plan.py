@@ -94,7 +94,7 @@ def send_suggestion(db: Session, appt: models.Appointment, new_start: datetime):
     return whatsapp.send(
         db, patient=p, phone=p.phone, kind="suggest",
         body=f"Sorry, {when(appt.start_time)} is no longer free. Would {when(new_start)} work for you?",
-        buttons=[{"id": yes, "title": "Yes, that works"}, {"id": call, "title": "Please call me"}],
+        buttons=[{"id": yes, "title": "Yes, that works", "reply": "YES"}, {"id": call, "title": "Please call me", "reply": "CALL"}],
         template={"name": "suggest_time", "params": [when(appt.start_time), when(new_start)], "payloads": [yes, call]},
         meta={"appointment_id": appt.id},
     )
@@ -104,12 +104,12 @@ def send_prescription(db: Session, visit: models.Visit, slug: Optional[str]):
     p = db.get(models.Patient, visit.patient_id)
     d = db.get(models.User, visit.doctor_id)
     c = clinic(db)
-    suffix = f"{visit.doc_token}/prescription.pdf" + (f"?c={slug}" if slug else "")
+    suffix = f"{visit.doc_token}/prescription.pdf" + (f"?clinic={slug}" if slug else "")
     nxt = f"\nNext visit: {visit.next_visit}" if visit.next_visit else ""
     return whatsapp.send(
         db, patient=p, phone=p.phone, kind="rx",
         body=f"Your prescription from {d.name if d else c.clinic_name}.{nxt}",
-        document={"url": f"/api/public/rx/{suffix}", "name": f"Prescription {first_name(p.full_name)} {date.today():%d %b}.pdf"},
+        document={"label": "Your prescription", "url": f"/api/public/rx/{suffix}", "name": f"Prescription {first_name(p.full_name)} {date.today():%d %b}.pdf"},
         template={"name": "prescription_ready", "params": [first_name(p.full_name), d.name if d else c.clinic_name], "url_suffix": suffix},
         meta={"visit_id": visit.id},
     )

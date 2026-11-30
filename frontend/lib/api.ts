@@ -464,7 +464,10 @@ export const api = {
     request<any>(`/public/forms/${token}${clinic ? `?clinic=${encodeURIComponent(clinic)}` : ""}`, { method: "POST", body: JSON.stringify(data) }),
 
   // WhatsApp
-  whatsappStatus: () => request<{ connected: boolean }>("/whatsapp/status"),
+  whatsappStatus: () => request<{ connected: boolean; mode: "api" | "manual" }>("/whatsapp/status"),
+  markWhatsappOpened: (id: string) => request<any>(`/whatsapp/messages/${id}/opened`, { method: "POST" }),
+  acceptOfferedTime: (id: string, start_time: string) =>
+    request<any>(`/requests/${id}/agreed`, { method: "POST", body: JSON.stringify({ start_time }) }),
   whatsappMessages: (patientId?: string) => request<any[]>(`/whatsapp/messages${patientId ? `?patient_id=${patientId}` : ""}`),
   sendWhatsapp: (patient_id: string, body: string) =>
     request<any>("/whatsapp/messages", { method: "POST", body: JSON.stringify({ patient_id, body }) }),

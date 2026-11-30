@@ -35,7 +35,31 @@ class WhatsAppError(Exception):
 
 
 def configured() -> bool:
+    """Automatic sending through Meta. WA_MODE=manual forces one-tap mode even
+    when keys are set (e.g. while Meta reviews the business)."""
+    if (os.getenv("WA_MODE") or "").lower() == "manual":
+        return False
     return bool(os.getenv("WA_TOKEN") and os.getenv("WA_PHONE_NUMBER_ID"))
+
+
+def manual_text(body: str, link: Optional[dict], buttons: Optional[list], document: Optional[dict]) -> str:
+    """The same message as plain text, for sending from the clinic's own WhatsApp."""
+    text = body
+    if link:
+        text += f"\n\n{link['label']}: {_abs(link['url'])}"
+    if document:
+        text += f"\n\n{document.get('label') or 'Open'}: {_abs(document['url'])}"
+    if buttons:
+        text += "\n\n" + " / ".join(f"Reply *{b['reply']}*" + (f" ({b['title']})" if b.get("reply") != b["title"] else "")
+                                       for b in buttons if b.get("reply"))
+    return text
+
+
+def manual_url(number: str, text: str) -> str:
+    """wa.me opens WhatsApp (app or WhatsApp Web) on whatever account is signed in,
+    with the chat and the message filled in; the desk just presses Send."""
+    from urllib.parse import quote
+    return f"https://wa.me/{number}?text={quote(text)}"
 
 
 def app_url(path: str = "") -> str:
@@ -98,8 +122,10 @@ def send(
     db.add(row)
     db.flush()
     if not configured():
-        row.status = "failed"
-        row.error = "WhatsApp isn't connected yet."
+        # One-tap mode: the desk sends it from the clinic's own WhatsApp.
+        text = manual_text(body, link, buttons, document)
+        row.status = "manual"
+        row.meta = {**(row.meta or {}), "manual_text": text, "manual_url": manual_url(number, text)}
         db.commit()
         return row
     try:
