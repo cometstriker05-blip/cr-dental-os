@@ -295,6 +295,8 @@ def refresh_today():
     Only touches demo data (demo doctors' appointments, demo patients)."""
     db = SessionLocal()
     try:
+        from app import plan
+        plan.ensure_tables(db)  # visits / intake_forms may not exist yet on an older database
         now = clinic_now()
         today = now.date()
         doctors = db.query(models.User).filter(models.User.email.like("%@demo.dentalos.in"),
@@ -339,6 +341,9 @@ def refresh_today():
                 continue
             db.query(models.CallSchedule).filter(models.CallSchedule.appointment_id == a.id).delete(synchronize_session=False)
             db.query(models.ClinicalNote).filter(models.ClinicalNote.appointment_id == a.id).delete(synchronize_session=False)
+            # The doctor's pad and the WhatsApp booking form hang off the appointment too.
+            db.query(models.Visit).filter(models.Visit.appointment_id == a.id).delete(synchronize_session=False)
+            db.query(models.IntakeForm).filter(models.IntakeForm.appointment_id == a.id).delete(synchronize_session=False)
             db.delete(a)
         db.flush()
 
