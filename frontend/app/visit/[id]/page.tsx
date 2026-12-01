@@ -178,7 +178,7 @@ export default function VisitPage() {
             </div>
             {mode === "write" && (
               <Button className="ml-auto bg-violet-600 hover:bg-violet-700 text-white" onClick={read} disabled={busy !== "" || padEmpty}>
-                {busy === "read" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {busy === "read" ? "Reading… about 10 seconds" : "Read handwriting"}
+                {busy === "read" ? <Loader2 size={16} className="animate-spin" /> : <Sparkles size={16} />} {busy === "read" ? "Reading… 10–20 seconds" : "Read handwriting"}
               </Button>
             )}
           </div>
