@@ -141,7 +141,11 @@ Rules:
 - Expand common shorthand: RCT = root canal treatment, OPG, IOPA, Ext = extraction,
   c/o = complains of, h/o = history of, BD = twice a day, TDS = three times a day,
   OD = once a day, SOS = when needed, HS = at bedtime, AC/PC = before/after food.
-- Drugs: write the full name the doctor most likely meant, with strength if written.
+- Drugs: write the full name the doctor most likely meant, with the dosage form
+  (Tab., Cap., Syp.) and strength if written, e.g. "Cap. Amoxicillin 500 mg".
+- "when": keep the doctor's dosing pattern as written (e.g. "1-0-1"), adding
+  "after food" / "before food" only if written.
+- "days": the number of days only, digits, e.g. "5". Empty if not written.
 - Put any word you can't read with confidence into "unsure", exactly as you read it.
 - Empty band: empty string. Never invent content that isn't written."""
 
@@ -162,7 +166,11 @@ def read_ink(visit_id: str, payload: InkIn, db: Session = Depends(get_db), user:
             {"inlineData": {"mimeType": "image/png", "data": b64}}, {"text": READ_PROMPT}]}],
             feature="visit_ink", user_id=user.id, json_output=True, max_output_tokens=4096, temperature=0.1)
         text = res.text.strip().removeprefix("```json").removeprefix("```").removesuffix("```")
-        return json.loads(text)
+        out = json.loads(text)
+        for r in out.get("rx") or []:  # "5 days" / "5d" -> "5"
+            d = "".join(ch for ch in str(r.get("days") or "") if ch.isdigit())
+            r["days"] = d
+        return out
     except ai.AIError as e:
         raise HTTPException(502, f"Couldn't read the handwriting just now: {e}")
     except json.JSONDecodeError:
@@ -182,7 +190,7 @@ def sign_visit(visit_id: str, payload: VisitIn, db: Session = Depends(get_db), u
     note = "\n".join(f"{label}: {val}" for label, val in [
         ("Complaint", v.complaint), ("Findings", v.findings), ("Treatment", v.treatment),
         ("Advice", v.advice), ("Next visit", v.next_visit)] if val)
-    rx_text = "\n".join(" - ".join(filter(None, [r.get("drug"), r.get("dose"), r.get("when"), f"{r['days']} days" if r.get("days") else None]))
+    rx_text = "\n".join(" - ".join(filter(None, [r.get("drug"), r.get("dose"), r.get("when"), plan._days(r.get("days"))]))
                         for r in (v.rx or []))
     db.add(models.ClinicalNote(patient_id=v.patient_id, doctor_id=v.doctor_id, appointment_id=v.appointment_id,
                                note=note or "Visit", prescription=rx_text or None))

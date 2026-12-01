@@ -151,6 +151,11 @@ def _latin(s: Optional[str]) -> str:
         .replace("‘", "'").replace("“", '"').replace("”", '"').encode("latin-1", "replace").decode("latin-1")
 
 
+def _days(v) -> Optional[str]:
+    d = "".join(ch for ch in str(v or "") if ch.isdigit())
+    return f"{d} days" if d else (str(v).strip() or None if v else None)
+
+
 def prescription_pdf(db: Session, visit: models.Visit) -> bytes:
     """A5 prescription with the particulars Indian dental prescriptions carry:
     clinic letterhead, doctor's qualifications and registration number, patient
@@ -230,7 +235,7 @@ def prescription_pdf(db: Session, visit: models.Visit) -> bytes:
             pdf.multi_cell(w, 4.8, _latin(f"{i}. {r.get('drug', '').strip()}"), new_x="LMARGIN", new_y="NEXT")
             pdf.set_font("Helvetica", "", 8.5)
             pdf.set_text_color(70, 70, 70)
-            detail = " | ".join(filter(None, [r.get("dose"), r.get("when"), f"{r.get('days')} days" if r.get("days") else None]))
+            detail = " | ".join(filter(None, [r.get("dose"), r.get("when"), _days(r.get("days"))]))
             if detail:
                 pdf.set_x(16)
                 pdf.multi_cell(w - 4, 4.2, _latin(detail), new_x="LMARGIN", new_y="NEXT")
