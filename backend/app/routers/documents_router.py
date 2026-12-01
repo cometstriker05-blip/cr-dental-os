@@ -15,9 +15,9 @@ STAFF_ROLES = (models.UserRole.ADMIN, models.UserRole.RECEPTIONIST, models.UserR
 MAX_BYTES = 25 * 1024 * 1024  # 25 MB — comfortably covers OPG/CBCT stills
 
 
-def _with_url(doc: models.PatientDocument) -> schemas.PatientDocumentOut:
+def _with_url(doc: models.PatientDocument, db: Session = None) -> schemas.PatientDocumentOut:
     out = schemas.PatientDocumentOut.model_validate(doc)
-    out.url = storage.signed_url(doc.storage_path)
+    out.url = storage.signed_url(doc.storage_path, db=db)
     return out
 
 
@@ -43,7 +43,7 @@ async def upload_document(
         # Other clinics' files sit under their own folder in the shared bucket.
         tenant = db.info.get("tenant")
         folder = f"clinics/{tenant.slug}/{patient_id}" if tenant is not None and tenant.schema else patient_id
-        path = storage.upload_file(folder, file.filename or "file", data, file.content_type or "application/octet-stream")
+        path = storage.upload_file(folder, file.filename or "file", data, file.content_type or "application/octet-stream", db=db)
     except storage.StorageError as e:
         raise HTTPException(status_code=400, detail=str(e))
 
@@ -58,7 +58,7 @@ async def upload_document(
     )
     db.add(doc)
     db.commit()
-    return _with_url(doc)
+    return _with_url(doc, db)
 
 
 @router.get("", response_model=List[schemas.PatientDocumentOut])
@@ -71,7 +71,7 @@ def list_documents(
     if patient_id:
         q = q.filter(models.PatientDocument.patient_id == patient_id)
     docs = q.order_by(models.PatientDocument.created_at.desc()).all()
-    return [_with_url(d) for d in docs]
+    return [_with_url(d, db) for d in docs]
 
 
 @router.delete("/{doc_id}")
@@ -84,9 +84,25 @@ def delete_document(
     if not doc:
         raise HTTPException(status_code=404, detail="Document not found")
     try:
-        storage.delete_file(doc.storage_path)
+        storage.delete_file(doc.storage_path, db=db)
     except storage.StorageError:
         pass  # DB row still gets removed even if the object is already gone
     db.delete(doc)
     db.commit()
     return {"ok": True}
+
+
+files_router = APIRouter(tags=["documents"])
+
+
+@files_router.get("/api/files/{path:path}")
+def serve_file(path: str, exp: int, sig: str, db: Session = Depends(get_db)):
+    """A patient file kept in the database, behind a signed link that expires."""
+    from fastapi.responses import Response
+    if not storage.verify(path, exp, sig):
+        raise HTTPException(status_code=403, detail="This link has expired. Reopen the file from the patient's record.")
+    row = db.get(models.StoredFile, path)
+    if not row:
+        raise HTTPException(status_code=404, detail="File not found")
+    return Response(row.data, media_type=row.content_type or "application/octet-stream",
+                    headers={"Cache-Control": "private, max-age=600", "Content-Disposition": "inline"})

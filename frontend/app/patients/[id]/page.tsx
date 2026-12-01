@@ -18,7 +18,6 @@ import { Label } from "@/components/ui/label";
 import { useToast } from "@/components/Toast";
 import { printPrescription, printInvoice } from "@/lib/print";
 import { feeFor, feeNames } from "@/lib/clinic";
-import { INTEGRATIONS_ENABLED } from "@/lib/config";
 import { ageFrom, dayLabel, formatDate, formatDateTime, formatINR, formatTime, phoneForLinks, titleCase } from "@/lib/format";
 
 const CONDITIONS = ["healthy", "caries", "filled", "crown", "implant", "bridge", "root_canal", "extracted", "missing"];
@@ -121,7 +120,7 @@ export default function PatientDetailPage() {
   // unconfigured storage degrades one tab instead of the whole chart.
   const loadExtras = useCallback(() => {
     api.listTreatmentPlans(patientId).then(setPlans).catch(() => setPlans([]));
-    if (INTEGRATIONS_ENABLED) api.listDocuments(patientId).then(setDocuments).catch(() => setDocuments([]));
+    api.listDocuments(patientId).then(setDocuments).catch(() => setDocuments([]));
   }, [patientId]);
 
   useEffect(() => {
@@ -291,7 +290,7 @@ export default function PatientDetailPage() {
   const age = ageFrom(patient.date_of_birth);
   const waNumber = phoneForLinks(patient.phone);
   const canBill = me && ["admin", "receptionist"].includes(me.role);
-  const visibleTabs = TABS.filter((t) => INTEGRATIONS_ENABLED || t !== "Documents");
+  const visibleTabs = TABS; // documents work with or without a storage bucket (database fallback)
   const chartByTooth = [...chart].sort((a, b) => (a.recorded_at < b.recorded_at ? 1 : -1));
 
   return (
@@ -605,7 +604,7 @@ export default function PatientDetailPage() {
         </div>
       )}
 
-      {INTEGRATIONS_ENABLED && tab === "Documents" && (
+      {tab === "Documents" && (
         <div className="space-y-5">
           <div className="border border-line rounded-xl bg-surface p-4 flex flex-wrap items-center gap-3">
             <select aria-label="Document type" value={uploadCategory} onChange={(e) => setUploadCategory(e.target.value)}

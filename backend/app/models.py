@@ -4,7 +4,7 @@ from datetime import datetime, date
 
 from sqlalchemy import (
     Column, String, Integer, Float, Boolean, DateTime, Date, ForeignKey,
-    Enum, Text, JSON
+    Enum, Text, JSON, LargeBinary
 )
 from sqlalchemy.orm import relationship
 
@@ -1032,3 +1032,14 @@ class Visit(Base):
     signed_at = Column(DateTime, nullable=True)
     created_at = Column(DateTime, default=datetime.utcnow)
     updated_at = Column(DateTime, default=datetime.utcnow, onupdate=datetime.utcnow)
+
+
+class StoredFile(Base):
+    """Patient files kept in the database when no Supabase bucket is configured
+    (demos, small clinics). Self-created on first use (app.plan.ensure_tables)."""
+    __tablename__ = "stored_files"
+
+    path = Column(String, primary_key=True)
+    content_type = Column(String, nullable=True)
+    data = Column(LargeBinary, nullable=False)
+    created_at = Column(DateTime, default=datetime.utcnow)

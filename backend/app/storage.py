@@ -42,8 +42,47 @@ def _headers() -> dict:
     return headers
 
 
-def upload_file(patient_id: str, filename: str, data: bytes, content_type: str) -> str:
+def bucket_configured() -> bool:
+    return bool(settings.supabase_url and settings.supabase_service_key)
+
+
+# --- In-database fallback ---------------------------------------------------
+# Without a Supabase bucket, files go into the clinic's own database (table
+# stored_files) and are served by /api/files/{path} with a signed, expiring link.
+
+def _sign(path: str, exp: int) -> str:
+    import hashlib, hmac
+    from app.config import settings as cfg
+    return hmac.new(cfg.secret_key.encode(), f"{path}|{exp}".encode(), hashlib.sha256).hexdigest()[:32]
+
+
+def verify(path: str, exp: int, sig: str) -> bool:
+    import hmac, time
+    return exp > time.time() and hmac.compare_digest(_sign(path, exp), sig or "")
+
+
+def _db_upload(db, path: str, data: bytes, content_type: str) -> str:
+    from app import models, plan
+    plan.ensure_tables(db)
+    db.merge(models.StoredFile(path=path, content_type=content_type, data=data))
+    db.flush()
+    return "db:" + path
+
+
+def _db_url(db, path: str, expires_in: int) -> str:
+    import time
+    from urllib.parse import quote
+    exp = int(time.time()) + expires_in
+    tenant = db.info.get("tenant") if db is not None else None
+    clinic = f"&clinic={tenant.slug}" if tenant is not None else ""
+    return f"/api/files/{quote(path)}?exp={exp}&sig={_sign(path, exp)}{clinic}"
+
+
+def upload_file(patient_id: str, filename: str, data: bytes, content_type: str, db=None) -> str:
     """Uploads bytes and returns the storage path (which we persist in the DB)."""
+    if db is not None and not bucket_configured():
+        safe = filename.replace("/", "_").replace("\\", "_")
+        return _db_upload(db, f"{patient_id}/{uuid.uuid4().hex}_{safe}", data, content_type)
     base = _base()
     safe_name = filename.replace("/", "_").replace("\\", "_")
     path = f"{patient_id}/{uuid.uuid4().hex}_{safe_name}"
@@ -59,8 +98,10 @@ def upload_file(patient_id: str, filename: str, data: bytes, content_type: str) 
     return path
 
 
-def signed_url(path: str, expires_in: int = 3600) -> str | None:
+def signed_url(path: str, expires_in: int = 3600, db=None) -> str | None:
     """Mints a time-limited signed URL for a stored object (private bucket)."""
+    if path.startswith("db:"):
+        return _db_url(db, path[3:], expires_in)
     try:
         base = _base()
     except StorageError:
@@ -73,7 +114,14 @@ def signed_url(path: str, expires_in: int = 3600) -> str | None:
     return f"{base}/storage/v1{signed}" if signed else None
 
 
-def delete_file(path: str) -> None:
+def delete_file(path: str, db=None) -> None:
+    if path.startswith("db:"):
+        if db is not None:
+            from app import models
+            row = db.get(models.StoredFile, path[3:])
+            if row:
+                db.delete(row)
+        return
     base = _base()
     url = f"{base}/storage/v1/object/{settings.supabase_bucket}/{path}"
     requests.delete(url, headers=_headers(), timeout=15)

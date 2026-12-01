@@ -12,7 +12,7 @@ from sqlalchemy.orm import Session
 from app import models, whatsapp
 from app.clock import clinic_today, utc_to_clinic
 
-PLAN_TABLES = ["intake_forms", "wa_messages", "visits"]
+PLAN_TABLES = ["intake_forms", "wa_messages", "visits", "stored_files"]
 _ready: set = set()
 
 
