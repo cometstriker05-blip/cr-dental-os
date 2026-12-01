@@ -13,7 +13,7 @@ import CrmPanel from "@/components/CrmPanel";
 import { RowsSkeleton } from "@/components/Skeleton";
 import { Button } from "@/components/ui/button";
 import { useToast } from "@/components/Toast";
-import { INTEGRATIONS_ENABLED } from "@/lib/config";
+import { useChannels } from "@/lib/channels";
 import { getClinic } from "@/lib/clinic";
 import { firstName, formatDate, phoneForLinks } from "@/lib/format";
 
@@ -33,6 +33,7 @@ function monthsSince(iso?: string) {
 
 function DueList() {
   const { toast } = useToast();
+  const channels = useChannels();
   const [months, setMonths] = useState<"6" | "9" | "12">("6");
   const [due, setDue] = useState<any[] | null>(null);
   const [contacted, setContacted] = useState<Set<string>>(new Set());
@@ -94,12 +95,12 @@ function DueList() {
                           <MessageCircle size={14} /> WhatsApp
                         </a>
                       </Button>
-                      {INTEGRATIONS_ENABLED && (
+                      {channels.has("twilio_whatsapp") && (
                         <Button size="sm" variant="ghost" disabled={sending === p.patient_id} onClick={() => sendAutomatically(p, "whatsapp")} title="Send automatically through Twilio">
                           Auto-send
                         </Button>
                       )}
-                      {INTEGRATIONS_ENABLED && p.email && (
+                      {channels.has("smtp") && p.email && (
                         <Button size="sm" variant="ghost" disabled={sending === p.patient_id} onClick={() => sendAutomatically(p, "email")} title={`Email ${p.email}`}>
                           Email
                         </Button>

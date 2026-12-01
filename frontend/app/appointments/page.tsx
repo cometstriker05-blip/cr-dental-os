@@ -16,7 +16,7 @@ import { getClinic } from "@/lib/clinic";
 import PageHeader from "@/components/PageHeader";
 import Segmented from "@/components/Segmented";
 import { ChevronLeft, ChevronRight, MessageCircle, Phone, Plus, Printer } from "lucide-react";
-import { INTEGRATIONS_ENABLED } from "@/lib/config";
+import { useChannels } from "@/lib/channels";
 import { Journey, StatusLegend } from "@/components/Status";
 import { apptTone, sinceLabel } from "@/lib/status";
 import { dateKey, dayLabel, formatDate, formatTime, phoneForLinks } from "@/lib/format";
@@ -79,6 +79,7 @@ function AppointmentsInner() {
   const router = useRouter();
   const params = useSearchParams();
   const { toast } = useToast();
+  const channels = useChannels();
 
   const [day, setDay] = useState(() => {
     const d = params.get("date");
@@ -491,13 +492,13 @@ function AppointmentsInner() {
               </Button>
             )}
 
-            {INTEGRATIONS_ENABLED && !["cancelled", "completed"].includes(selected.status) && (
+            {["twilio_whatsapp", "twilio_sms", "smtp"].some((c) => channels.has(c)) && !["cancelled", "completed"].includes(selected.status) && (
               <div>
-                <p className="text-xs text-muted mb-2">Send a reminder</p>
+                <p className="text-xs text-muted mb-2">Send a reminder automatically</p>
                 <div className="flex gap-2">
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("whatsapp")}>WhatsApp</Button>
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("sms")}>SMS</Button>
-                  <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("email")}>Email</Button>
+                  {channels.has("twilio_whatsapp") && <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("whatsapp")}>WhatsApp</Button>}
+                  {channels.has("twilio_sms") && <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("sms")}>SMS</Button>}
+                  {channels.has("smtp") && <Button variant="outline" size="sm" className="flex-1" onClick={() => sendReminder("email")}>Email</Button>}
                 </div>
               </div>
             )}

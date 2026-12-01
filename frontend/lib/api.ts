@@ -347,6 +347,7 @@ export const api = {
   // Integration settings
   integrationCatalog: () => request<Record<string, string[]>>("/settings/integrations/catalog"),
   listIntegrations: () => request<any[]>("/settings/integrations"),
+  activeChannels: () => request<string[]>("/settings/integrations/active"),
   saveIntegration: (provider: string, config: Record<string, string>) =>
     request<any>(`/settings/integrations/${provider}`, {
       method: "PUT",

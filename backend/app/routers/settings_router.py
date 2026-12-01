@@ -57,6 +57,24 @@ def list_integrations(
     ]
 
 
+@router.get("/active")
+def active_channels(
+    db: Session = Depends(get_db),
+    current_user: models.User = Depends(require_roles(models.UserRole.ADMIN, models.UserRole.RECEPTIONIST, models.UserRole.DOCTOR)),
+):
+    """Which sending channels are connected, so screens only offer buttons that work.
+    Names only; no settings or secrets."""
+    import os
+    rows = db.query(models.IntegrationConfig.provider).filter(models.IntegrationConfig.is_active == True).all()
+    names = {r[0].value if hasattr(r[0], "value") else r[0] for r in rows}
+    if os.getenv("SMTP_HOST") and os.getenv("SMTP_USER") and os.getenv("SMTP_PASSWORD"):
+        names.add("smtp")
+    if os.getenv("TWILIO_ACCOUNT_SID") and os.getenv("TWILIO_AUTH_TOKEN"):
+        names.update({"twilio_sms"} if os.getenv("TWILIO_FROM_NUMBER") else set())
+        names.update({"twilio_whatsapp"} if os.getenv("TWILIO_WHATSAPP_FROM_NUMBER") else set())
+    return sorted(names)
+
+
 @router.get("/catalog")
 def integration_catalog():
     """Lists available providers and the fields each one needs — drives the settings form."""
