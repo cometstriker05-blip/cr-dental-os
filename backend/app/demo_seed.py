@@ -349,31 +349,77 @@ def refresh_today():
 
         patients = db.query(models.Patient).filter(models.Patient.full_name.notlike("ZZTEST%")).all()
         rng.shuffle(patients)
-        # Spread across the clinic's two sessions, 10am-1pm and 5pm-9pm.
-        times = [(10, 0), (10, 30), (11, 0), (11, 45), (12, 15), (17, 0), (17, 30), (18, 0), (18, 45), (19, 15), (19, 45), (20, 15)]
-        # Keep the "now" story coherent even outside clinic hours.
-        waiting_given = False
-        for i, (h, m) in enumerate(times):
-            p, doc = patients[i], doctors[i % len(doctors)]
-            reason, mins, price = rng.choice(TREATMENTS)
-            start = datetime.combine(today, time(h, m))
-            end = start + timedelta(minutes=min(mins, 45))
-            if end <= now:
-                status = models.AppointmentStatus.COMPLETED if i % 7 else models.AppointmentStatus.NO_SHOW
-            elif start <= now:
-                status = models.AppointmentStatus.IN_PROGRESS
-            elif not waiting_given and start - now < timedelta(minutes=45):
-                status, waiting_given = models.AppointmentStatus.CHECKED_IN, True
-            else:
-                status = models.AppointmentStatus.CONFIRMED if i % 3 == 0 else models.AppointmentStatus.SCHEDULED
-            appt = models.Appointment(patient_id=p.id, doctor_id=doc.id, start_time=start, end_time=end, reason=reason, status=status,
-                                      checked_in_at=clinic_to_utc(start - timedelta(minutes=10)) if status != models.AppointmentStatus.SCHEDULED else None)
+        S = models.AppointmentStatus
+        # Every state on screen at once, whatever the hour: the day is laid out
+        # around *now* (rounded to 5 minutes), not around fixed clinic hours.
+        # (offset in minutes from now, length, status, billing: 1 paid, 0.5 part paid, 0 unbilled)
+        plan_rows = [
+            (-240, 30, S.COMPLETED, 1.0), (-200, 30, S.COMPLETED, 0.5), (-160, 30, S.COMPLETED, 0),
+            (-120, 30, S.NO_SHOW, None), (-90, 30, S.CANCELLED, None), (-55, 30, S.COMPLETED, 1.0),
+            (-20, 45, S.IN_PROGRESS, None),
+            (0, 30, S.CHECKED_IN, 25), (15, 30, S.CHECKED_IN, 8),      # waiting: one over 20 min (red), one fresh
+            (45, 30, S.CONFIRMED, None), (90, 45, S.SCHEDULED, None), (135, 30, S.CONFIRMED, None), (180, 30, S.SCHEDULED, None),
+        ]
+        anchor = now.replace(second=0, microsecond=0) - timedelta(minutes=now.minute % 5)
+        reasons = ["Cancelled by patient", "Patient unwell", "Rescheduling"]
+        made = 0
+        pi = 0
+        for di, doc in enumerate(doctors):
+            for k, (off, mins, status, extra) in enumerate(plan_rows):
+                start = anchor + timedelta(minutes=off + di * 5)  # doctors a few minutes apart
+                if start.date() != today:
+                    continue  # just after midnight / late at night: keep only today's slots
+                p = patients[pi % len(patients)]
+                pi += 1
+                reason, _, price = TREATMENTS[(k + di * 3) % len(TREATMENTS)]
+                end = start + timedelta(minutes=mins)
+                checked = None
+                if status == S.CHECKED_IN:
+                    checked = clinic_to_utc(now - timedelta(minutes=extra))
+                elif status in (S.IN_PROGRESS, S.COMPLETED):
+                    checked = clinic_to_utc(start - timedelta(minutes=10))
+                appt = models.Appointment(
+                    patient_id=p.id, doctor_id=doc.id, start_time=start, end_time=end, reason=reason, status=status,
+                    checked_in_at=checked,
+                    confirmed_at=clinic_to_utc(start - timedelta(days=1)) if status != S.SCHEDULED else None,
+                    cancellation_reason=reasons[di % len(reasons)] if status == S.CANCELLED else None,
+                )
+                db.add(appt)
+                db.flush()
+                made += 1
+                if status == S.COMPLETED and extra and price:
+                    _bill(db, p, appt, reason, price, clinic_to_utc(end), extra)
+
+        # Requests: phone bookings for tomorrow, one waiting for the patient's form
+        # and one with the form filled in (with an allergy, so the red chip shows).
+        from app import plan as _plan
+        for a in db.query(models.Appointment).filter(models.Appointment.notes == "Phone booking (demo)").all():
+            db.query(models.IntakeForm).filter(models.IntakeForm.appointment_id == a.id).delete(synchronize_session=False)
+            db.query(models.Visit).filter(models.Visit.appointment_id == a.id).delete(synchronize_session=False)
+            db.delete(a)
+        db.flush()
+        tomorrow = today + timedelta(days=1)
+        for j, (h, m, filled) in enumerate([(10, 30, False), (11, 30, True), (17, 30, False)]):
+            p = patients[(pi + j) % len(patients)]
+            start = datetime.combine(tomorrow, time(h, m))
+            appt = models.Appointment(patient_id=p.id, doctor_id=doctors[j % len(doctors)].id, start_time=start,
+                                      end_time=start + timedelta(minutes=30), status=S.SCHEDULED,
+                                      reason="Tooth pain" if j != 2 else "Check-up", notes="Phone booking (demo)")
             db.add(appt)
             db.flush()
-            if status == models.AppointmentStatus.COMPLETED and price:
-                _bill(db, p, appt, reason, price, clinic_to_utc(end), 1.0 if i % 4 else 0.5)
+            form = models.IntakeForm(token=_plan.new_token(), appointment_id=appt.id, patient_id=p.id,
+                                     created_at=datetime.utcnow() - timedelta(hours=3 if j == 2 else 1))
+            if filled:
+                p.allergies = p.allergies or "Penicillin"
+                p.medical_history = p.medical_history or "Diabetes"
+                form.answers = {"name": p.full_name, "age": 41, "gender": p.gender, "area": (p.address or "Chennai").split(",")[0],
+                                "reason": "Pain in lower left tooth for 3 days", "conditions": ["Diabetes"],
+                                "allergies": p.allergies, "medicines": "", "pregnant": False, "consent": True}
+                form.filled_by = "patient"
+                form.submitted_at = datetime.utcnow() - timedelta(minutes=12)
+            db.add(form)
         db.commit()
-        print(f"Demo refreshed for {today:%d %b %Y}: {len(times)} visits today around {now:%I:%M %p}, two branches, genders fixed.")
+        print(f"Demo refreshed for {today:%d %b %Y}: {made} visits today around {now:%I:%M %p} (every state), 3 phone-booking requests for tomorrow.")
     finally:
         db.close()
 
