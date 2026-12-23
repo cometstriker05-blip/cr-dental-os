@@ -10,9 +10,13 @@ Demo staff sign in with password Demo-2026 (e.g. anitha@demo.dentalos.in).
 The clinic is a made-up practice, "Demo Dental Care", for showing Dental OS to prospects.
 Deterministic (seeded RNG) so every demo looks the same.
 """
+import itertools
 import random
 import sys
+from collections import Counter
 from datetime import date, datetime, time, timedelta
+
+from sqlalchemy import and_, or_
 
 from app.database import Base, SessionLocal, engine
 from app import models
@@ -50,6 +54,7 @@ TREATMENTS = [  # (reason, minutes, price)
 ]
 ALLERGIES = [None] * 8 + ["Penicillin", "Sulfa drugs", "Aspirin / NSAIDs"]
 CONDITIONS = [None] * 6 + ["Diabetes", "Hypertension", "Diabetes, Hypertension", "Thyroid", "Asthma"]
+LAB_NOTE = "Zirconia, shade A2"  # also how a refresh recognises the seed's own lab cases
 COMPLAINTS = ["Tooth Pain", "Check-up / Cleaning", "Implant Consultation", "Crown / Bridge", "Broken Tooth",
               "Veneers / Smile Design", "Dentures"]
 STOCK = [  # name, category, unit, qty, reorder, cost
@@ -204,7 +209,7 @@ def run(force: bool = False):
                       models.LabCaseStatus.SUBMITTED][i]
             db.add(models.LabCase(patient_id=p.id, doctor_id=rng.choice(doctors).id, case_type=rng.choice(list(models.LabCaseType)),
                                   status=status, external_lab_name=rng.choice(labs), tooth_numbers=str(rng.choice([16, 26, 36, 46, 11])),
-                                  notes="Zirconia, shade A2", expected_delivery=today + timedelta(days=rng.choice([-3, -1, 2, 4, 6])),
+                                  notes=LAB_NOTE, expected_delivery=today + timedelta(days=rng.choice([-3, -1, 2, 4, 6])),
                                   delivered_at=clinic_to_utc(now) if status == models.LabCaseStatus.DELIVERED else None))
         for p in rng.sample(patients, 3):
             db.add(models.WaitlistEntry(patient_id=p.id, doctor_id=rng.choice(doctors).id, reason="Wants an earlier slot",
@@ -288,29 +293,128 @@ def _bill(db, patient, appt, reason, price, when_utc, paid_share):
 NEAR_ALAPAKKAM = {"Alapakkam", "Valasaravakkam", "Porur", "Virugambakkam", "K.K. Nagar", "Vadapalani", "Ashok Nagar"}
 
 
+# ---------------------------------------------------------------------------
+# --today: a clinic day in full swing, whenever the demo is opened
+# ---------------------------------------------------------------------------
+
+OPEN, CLOSE = 8 * 60, 21 * 60  # the calendar's own hours, in minutes after midnight
+OWN = "demo-"                  # ids of the rows a refresh makes, so it only ever clears its own
+
+
+def made_up_patients(db, doctors) -> list:
+    """The seed's own patients. People trying the demo add patients of their own, often
+    real ones. Those come after the demo doctors' accounts, and a refresh must never
+    give them made-up visits, bills or allergies."""
+    seeded_at = min(d.created_at for d in doctors)
+    return db.query(models.Patient).filter(models.Patient.created_at <= seeded_at).order_by(models.Patient.id).all()
+
+
+def day_layout(minute: int, index: int) -> list:
+    """One doctor's day as (start, length, what), in minutes after midnight, around `minute`.
+
+    Always inside the calendar's hours and never overlapping. Before the clinic has been
+    open long there's little room for finished visits, so each doctor starts with a
+    different one and the clinic as a whole still shows every state. The third doctor's
+    chair is free, which is when the board offers to call in the next patient."""
+    at = min(max(minute - minute % 5, OPEN + 35), CLOSE - 105)
+    if index % 3 == 1:
+        at = min(at + 5, CLOSE - 105)
+    rows = [(at + 10, 20, "wait_long"), (at + 30, 30, "wait_new")]
+    free_from = at
+    if index % 3 != 2:
+        free_from = at - 20
+        rows.append((free_from, 30, "chair"))
+
+    past = [["paid", "part", "no_show", "unbilled", "paid"],
+            ["part", "unbilled", "paid", "no_show", "paid"],
+            ["unbilled", "no_show", "paid", "part", "paid"]][index % 3]
+    room = free_from - OPEN
+    n = min(len(past), room // 15)
+    step = min(45, room // n // 5 * 5)
+    rows += [(free_from - step * (k + 1), min(30, step), what) for k, what in enumerate(past[:n])]  # latest first
+
+    later = ["confirmed", "booked", "cancelled", "confirmed", "booked", "booked"]
+    first = at + 60
+    n = min(len(later), (CLOSE - first) // 15)
+    step = min(120, (CLOSE - first) // n // 15 * 15)
+    rows += [(-(-(first + step * k) // 15) * 15, min(30, step), what) for k, what in enumerate(later[:n])]
+    return sorted(rows)
+
+
+def _clear_own(db, patients, seeded_at: datetime, since: datetime, tomorrow: datetime) -> None:
+    """Removes what the seed or an earlier refresh made from `since` on. A visit someone has worked on
+    (notes, a payment, a form they filled in) stays; if it was still open today it's closed."""
+    A, S = models.Appointment, models.AppointmentStatus
+    from_seed = and_(A.created_at <= seeded_at + timedelta(minutes=5), A.patient_id.in_([p.id for p in patients]))
+    own = {a.id: a for a in db.query(A).filter(or_(A.id.like(f"{OWN}%"), from_seed), A.start_time >= since,
+                                               A.start_time < tomorrow + timedelta(days=1))}
+    if not own:
+        return
+
+    def linked(model):
+        return db.query(model).filter(model.appointment_id.in_(list(own))).all()
+
+    visits, forms, bills = linked(models.Visit), linked(models.IntakeForm), linked(models.Invoice)
+    worked_on = {n.appointment_id for n in linked(models.ClinicalNote)}
+    worked_on |= {v.appointment_id for v in visits if v.signed_at or v.findings or v.treatment or v.advice or v.rx or v.ink}
+    worked_on |= {f.appointment_id for f in forms if f.submitted_at and not f.id.startswith(OWN)}
+    worked_on |= {b.appointment_id for b in bills if b.created_by or any(p.recorded_by for p in b.payments)}
+    gone = [i for i in own if i not in worked_on]
+
+    for row in [*visits, *forms, *bills]:
+        if row.appointment_id not in worked_on:
+            db.delete(row)
+    db.query(models.CallSchedule).filter(models.CallSchedule.appointment_id.in_(gone)).delete(synchronize_session=False)
+    db.query(models.VoiceCallLog).filter(models.VoiceCallLog.appointment_id.in_(gone)).update(
+        {"appointment_id": None}, synchronize_session=False)
+    db.flush()
+    for i, a in own.items():
+        if i not in worked_on:
+            db.delete(a)
+        elif a.start_time < tomorrow and a.status in (S.SCHEDULED, S.CONFIRMED, S.CHECKED_IN, S.IN_PROGRESS):
+            a.status = S.COMPLETED
+    db.flush()
+
+
+def _redate_lab(db, patients, today: date) -> None:
+    """Keeps the seed's own lab cases in step with the calendar, with one at every stage."""
+    L = models.LabCaseStatus
+    stages = [(L.SUBMITTED, 6), (L.IN_PROGRESS, 4), (L.IN_PROGRESS, -2), (L.QUALITY_CHECK, 2),
+              (L.READY, 1), (L.DELIVERED, -1), (L.SUBMITTED, 8)]
+    cases = db.query(models.LabCase).filter(models.LabCase.notes == LAB_NOTE,
+                                            models.LabCase.patient_id.in_([p.id for p in patients])).order_by(models.LabCase.id)
+    for case, (status, due) in zip(cases, stages):
+        case.status = status
+        case.expected_delivery = today + timedelta(days=due)
+        case.submitted_at = datetime.combine(case.expected_delivery - timedelta(days=9), time(6, 0))
+        case.delivered_at = datetime.combine(case.expected_delivery, time(6, 0)) if status == L.DELIVERED else None
+
+
 def refresh_today():
-    """Makes the demo look like a working day *right now*, whenever it is shown:
-    earlier visits done and billed, one patient in the chair, one waiting, the
-    rest of the day booked. Also fixes names/genders and sets up both branches.
-    Only touches demo data (demo doctors' appointments, demo patients)."""
+    """Makes the demo look like a working day *right now*, whenever it is shown: every
+    state on screen, lab work in step with the calendar, phone bookings for tomorrow.
+
+    Uses only the seed's made-up patients and clears only what a refresh made itself, so
+    whatever people have added to the demo stays exactly as it is."""
+    from app import plan
     db = SessionLocal()
     try:
-        from app import plan
         plan.ensure_tables(db)  # visits / intake_forms may not exist yet on an older database
+        A, S = models.Appointment, models.AppointmentStatus
         now = clinic_now()
-        today = now.date()
+        midnight = datetime.combine(now.date(), time(0, 0))
+        tomorrow = midnight + timedelta(days=1)
         doctors = db.query(models.User).filter(models.User.email.like("%@demo.dentalos.in"),
                                                models.User.role == models.UserRole.DOCTOR).order_by(models.User.name).all()
         if not doctors:
             raise SystemExit("No demo doctors found. Run python -m app.demo_seed first.")
+        patients = made_up_patients(db, doctors)
 
-        # Genders that match the names.
-        for p in db.query(models.Patient).all():
+        # Genders that match the names, and the clinic's two locations by where patients live.
+        for p in patients:
             first = (p.full_name or "").split(" ")[0]
             if first in FIRST:
                 p.gender = gender_for(first)
-
-        # The clinic's two locations, with patients assigned by where they live.
         branches = {b.name: b for b in db.query(models.Branch).all()}
         for name, addr, hq in [("Porur", "Porur Main Road, Chennai 600116", True), ("Anna Nagar", "2nd Avenue, Anna Nagar, Chennai 600040", False)]:
             if name not in branches:
@@ -318,108 +422,96 @@ def refresh_today():
                 db.add(b)
                 branches[name] = b
         db.flush()
-        for p in db.query(models.Patient).filter(models.Patient.branch_id.is_(None)).all():
-            area = (p.address or "").split(",")[0].strip()
-            p.branch_id = branches["Porur" if area in NEAR_ALAPAKKAM else "Anna Nagar"].id
-        db.flush()
-        # Earlier invoices take their patient's branch, so branch collections add up.
-        for inv in db.query(models.Invoice).filter(models.Invoice.branch_id.is_(None)).all():
-            inv.branch_id = db.query(models.Patient.branch_id).filter(models.Patient.id == inv.patient_id).scalar()
+        by_id = {p.id: p for p in patients}
+        for p in patients:
+            if not p.branch_id:
+                area = (p.address or "").split(",")[0].strip()
+                p.branch_id = branches["Porur" if area in NEAR_ALAPAKKAM else "Anna Nagar"].id
+        for inv in db.query(models.Invoice).filter(models.Invoice.branch_id.is_(None), models.Invoice.patient_id.in_(list(by_id))):
+            inv.branch_id = by_id[inv.patient_id].branch_id  # so branch collections add up
         for i, d in enumerate(doctors):
             if not d.branch_id:
                 d.branch_id = branches["Porur" if i % 2 == 0 else "Anna Nagar"].id
 
-        # Rebuild today's demo schedule around the current time.
-        start_of_day = datetime.combine(today, time(0, 0))
-        doctor_ids = [d.id for d in doctors]
-        old = db.query(models.Appointment).filter(models.Appointment.doctor_id.in_(doctor_ids),
-                                                  models.Appointment.start_time >= start_of_day,
-                                                  models.Appointment.start_time < start_of_day + timedelta(days=1)).all()
-        for a in old:
-            billed = db.query(models.Invoice).filter(models.Invoice.appointment_id == a.id).first()
-            if billed:
-                continue
-            db.query(models.CallSchedule).filter(models.CallSchedule.appointment_id == a.id).delete(synchronize_session=False)
-            db.query(models.ClinicalNote).filter(models.ClinicalNote.appointment_id == a.id).delete(synchronize_session=False)
-            # The doctor's pad and the WhatsApp booking form hang off the appointment too.
-            db.query(models.Visit).filter(models.Visit.appointment_id == a.id).delete(synchronize_session=False)
-            db.query(models.IntakeForm).filter(models.IntakeForm.appointment_id == a.id).delete(synchronize_session=False)
-            db.delete(a)
-        db.flush()
+        _clear_own(db, patients, min(d.created_at for d in doctors), midnight, tomorrow)
+        _redate_lab(db, patients, now.date())
 
-        patients = db.query(models.Patient).filter(models.Patient.full_name.notlike("ZZTEST%")).all()
-        rng.shuffle(patients)
-        S = models.AppointmentStatus
-        # Every state on screen at once, whatever the hour: the day is laid out
-        # around *now* (rounded to 5 minutes), not around fixed clinic hours.
-        # (offset in minutes from now, length, status, billing: 1 paid, 0.5 part paid, 0 unbilled)
-        plan_rows = [
-            (-240, 30, S.COMPLETED, 1.0), (-200, 30, S.COMPLETED, 0.5), (-160, 30, S.COMPLETED, 0),
-            (-120, 30, S.NO_SHOW, None), (-90, 30, S.CANCELLED, None), (-55, 30, S.COMPLETED, 1.0),
-            (-20, 45, S.IN_PROGRESS, None),
-            (0, 30, S.CHECKED_IN, 25), (15, 30, S.CHECKED_IN, 8),      # waiting: one over 20 min (red), one fresh
-            (45, 30, S.CONFIRMED, None), (90, 45, S.SCHEDULED, None), (135, 30, S.CONFIRMED, None), (180, 30, S.SCHEDULED, None),
-        ]
-        anchor = now.replace(second=0, microsecond=0) - timedelta(minutes=now.minute % 5)
-        reasons = ["Cancelled by patient", "Patient unwell", "Rescheduling"]
-        made = 0
-        pi = 0
-        for di, doc in enumerate(doctors):
-            for k, (off, mins, status, extra) in enumerate(plan_rows):
-                start = anchor + timedelta(minutes=off + di * 5)  # doctors a few minutes apart
-                if start.date() != today:
-                    continue  # just after midnight / late at night: keep only today's slots
-                p = patients[pi % len(patients)]
-                pi += 1
-                reason, _, price = TREATMENTS[(k + di * 3) % len(TREATMENTS)]
-                end = start + timedelta(minutes=mins)
-                checked = None
-                if status == S.CHECKED_IN:
-                    checked = clinic_to_utc(now - timedelta(minutes=extra))
-                elif status in (S.IN_PROGRESS, S.COMPLETED):
-                    checked = clinic_to_utc(start - timedelta(minutes=10))
-                appt = models.Appointment(
-                    patient_id=p.id, doctor_id=doc.id, start_time=start, end_time=end, reason=reason, status=status,
-                    checked_in_at=checked,
-                    confirmed_at=clinic_to_utc(start - timedelta(days=1)) if status != S.SCHEDULED else None,
-                    cancellation_reason=reasons[di % len(reasons)] if status == S.CANCELLED else None,
-                )
-                db.add(appt)
-                db.flush()
-                made += 1
-                if status == S.COMPLETED and extra and price:
-                    _bill(db, p, appt, reason, price, clinic_to_utc(end), extra)
+        # Whatever people booked themselves keeps its slot.
+        taken = {}
+        for a in db.query(A).filter(A.start_time >= midnight, A.start_time < tomorrow + timedelta(days=1),
+                                    A.status.notin_([S.CANCELLED, S.NO_SHOW])):
+            taken.setdefault(a.doctor_id, []).append((a.start_time, a.end_time))
 
-        # Requests: phone bookings for tomorrow, one waiting for the patient's form
-        # and one with the form filled in (with an allergy, so the red chip shows).
-        from app import plan as _plan
-        for a in db.query(models.Appointment).filter(models.Appointment.notes == "Phone booking (demo)").all():
-            db.query(models.IntakeForm).filter(models.IntakeForm.appointment_id == a.id).delete(synchronize_session=False)
-            db.query(models.Visit).filter(models.Visit.appointment_id == a.id).delete(synchronize_session=False)
-            db.delete(a)
+        def is_free(doc, start, end):
+            return all(end <= s or start >= e for s, e in taken.get(doc.id, []))
+
+        # The first doctor's patient in the chair is allergic to penicillin, so the pad's
+        # warning can be seen, and so is the patient whose booking form is in.
+        day = random.Random(now.date().toordinal())
+        day.shuffle(patients)
+        patients.sort(key=lambda p: "penicillin" not in (p.allergies or "").lower())
+        in_chair, form_in = patients[:2]
+        for p in (in_chair, form_in):
+            if "penicillin" not in (p.allergies or "").lower():
+                p.allergies = "Penicillin"
+        rest = patients[2:]
+        day.shuffle(rest)
+        pool = itertools.cycle(rest)
+
+        status = {"paid": S.COMPLETED, "part": S.COMPLETED, "unbilled": S.COMPLETED, "no_show": S.NO_SHOW, "chair": S.IN_PROGRESS,
+                  "wait_long": S.CHECKED_IN, "wait_new": S.CHECKED_IN, "confirmed": S.CONFIRMED, "booked": S.SCHEDULED, "cancelled": S.CANCELLED}
+        priced = [t for t in TREATMENTS if t[2]]
+        made, to_bill = Counter(), []
+        for i, doc in enumerate(doctors):
+            for start_min, length, what in day_layout(now.hour * 60 + now.minute, i):
+                start = midnight + timedelta(minutes=start_min)
+                end = start + timedelta(minutes=length)
+                if not is_free(doc, start, end):
+                    continue
+                p = in_chair if i == 0 and what == "chair" else next(pool)
+                reason, _, price = day.choice(priced)
+                arrived = {"wait_long": now - timedelta(minutes=26), "wait_new": now - timedelta(minutes=6)}.get(what)
+                if status[what] in (S.COMPLETED, S.IN_PROGRESS):
+                    arrived = start - timedelta(minutes=10)
+                a = A(id=OWN + models.gen_uuid(), patient_id=p.id, doctor_id=doc.id, start_time=start, end_time=end, reason=reason,
+                      status=status[what], checked_in_at=clinic_to_utc(arrived) if arrived else None,
+                      confirmed_at=clinic_to_utc(start - timedelta(days=1)) if what != "booked" else None,
+                      cancellation_reason=day.choice(["Patient requested", "Patient unwell", "Rescheduling"]) if what == "cancelled" else None)
+                if what == "chair":
+                    a.updated_at = clinic_to_utc(now - timedelta(minutes=14))  # "in the chair" is timed from here
+                db.add(a)
+                made[what] += 1
+                if what in ("paid", "part"):
+                    to_bill.append((min(end, now), p, a, reason, price, 1.0 if what == "paid" else 0.5))
         db.flush()
-        tomorrow = today + timedelta(days=1)
-        for j, (h, m, filled) in enumerate([(10, 30, False), (11, 30, True), (17, 30, False)]):
-            p = patients[(pi + j) % len(patients)]
-            start = datetime.combine(tomorrow, time(h, m))
-            appt = models.Appointment(patient_id=p.id, doctor_id=doctors[j % len(doctors)].id, start_time=start,
-                                      end_time=start + timedelta(minutes=30), status=S.SCHEDULED,
-                                      reason="Tooth pain" if j != 2 else "Check-up", notes="Phone booking (demo)")
-            db.add(appt)
+        for done, p, a, reason, price, share in sorted(to_bill, key=lambda b: b[0]):
+            _bill(db, p, a, reason, price, clinic_to_utc(done), share)
+
+        # Requests: phone bookings for tomorrow. One form just sent, one sent hours ago, one filled in.
+        for (h, m), doc, p, what in [((10, 30), doctors[0], None, "sent"), ((11, 30), doctors[1 % len(doctors)], form_in, "filled"),
+                                     ((17, 30), doctors[2 % len(doctors)], None, "late")]:
+            start = tomorrow + timedelta(hours=h, minutes=m)
+            while not is_free(doc, start, start + timedelta(minutes=30)):
+                start += timedelta(minutes=30)
+            p = p or next(pool)
+            a = A(id=OWN + models.gen_uuid(), patient_id=p.id, doctor_id=doc.id, start_time=start, end_time=start + timedelta(minutes=30),
+                  status=S.SCHEDULED, reason="Check-up" if what == "late" else "Tooth pain", notes="Phone booking")
+            db.add(a)
             db.flush()
-            form = models.IntakeForm(token=_plan.new_token(), appointment_id=appt.id, patient_id=p.id,
-                                     created_at=datetime.utcnow() - timedelta(hours=3 if j == 2 else 1))
-            if filled:
-                p.allergies = p.allergies or "Penicillin"
+            form = models.IntakeForm(token=plan.new_token(), appointment_id=a.id, patient_id=p.id,
+                                     created_at=clinic_to_utc(now - {"sent": timedelta(minutes=20), "filled": timedelta(minutes=45), "late": timedelta(hours=3)}[what]))
+            if what == "filled":
+                form.id = OWN + models.gen_uuid()  # not something a person filled in
                 p.medical_history = p.medical_history or "Diabetes"
-                form.answers = {"name": p.full_name, "age": 41, "gender": p.gender, "area": (p.address or "Chennai").split(",")[0],
-                                "reason": "Pain in lower left tooth for 3 days", "conditions": ["Diabetes"],
-                                "allergies": p.allergies, "medicines": "", "pregnant": False, "consent": True}
+                form.answers = {"name": p.full_name, "age": now.year - p.date_of_birth.year if p.date_of_birth else None, "gender": p.gender,
+                                "area": (p.address or "Chennai").split(",")[0], "reason": "Pain in lower left tooth for 3 days",
+                                "conditions": [p.medical_history], "allergies": p.allergies, "medicines": "", "pregnant": False, "consent": True}
                 form.filled_by = "patient"
-                form.submitted_at = datetime.utcnow() - timedelta(minutes=12)
+                form.submitted_at = clinic_to_utc(now - timedelta(minutes=12))
             db.add(form)
+            made[f"request {what}"] += 1
         db.commit()
-        print(f"Demo refreshed for {today:%d %b %Y}: {made} visits today around {now:%I:%M %p} (every state), 3 phone-booking requests for tomorrow.")
+        print(f"Demo refreshed for {now:%a %d %b %Y, %I:%M %p}: {dict(made)}")
     finally:
         db.close()
 

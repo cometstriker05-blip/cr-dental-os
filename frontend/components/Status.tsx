@@ -106,13 +106,14 @@ export function Journey({ status, onStep }: { status: string; onStep?: (status: 
  * The whole day on one strip: every visit is a block at its time, coloured by
  * where it is, with a line for now. Reads at a glance from across the desk.
  */
-export function DayStrip({ appts, startHour = 9, endHour = 21, onPick, active }: {
+export function DayStrip({ appts, onPick, active }: {
   appts: { id: string; start_time: string; end_time: string; status: string; patient_name?: string }[];
-  startHour?: number;
-  endHour?: number;
   onPick?: (id: string) => void;
   active?: string | null;
 }) {
+  // 9 am to 9 pm, stretched to fit a visit outside that, which would otherwise be squashed into the edge.
+  const startHour = Math.min(9, ...appts.map((a) => new Date(a.start_time).getHours()));
+  const endHour = Math.max(21, ...appts.map((a) => Math.ceil(new Date(a.end_time).getHours() + new Date(a.end_time).getMinutes() / 60)));
   const span = (endHour - startHour) * 60;
   const pos = (iso: string) => {
     const d = new Date(iso);
